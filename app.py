@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QGraphicsEllipseItem, QInputDialog, QGraphicsItem, QGraphicsPolygonItem,
                                QGraphicsScene, QGraphicsView, QGroupBox, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QLineEdit, QListWidget, QSizePolicy, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QProgressBar, QPushButton, QScrollArea, QSpinBox,
                                QSplitter, QToolBar, QVBoxLayout, QWidget)
 
@@ -48,6 +48,49 @@ DEFAULT_OPT = dict(
     save_png=False, save_pdf=True, pdf_quality='q95', name='book',
 )
 ROT_CHOICES = [(0, '그대로'), (90, '시계 방향 90°'), (180, '180°'), (270, '반시계 방향 90°')]
+
+
+class FitImage(QLabel):
+    """창 크기에 맞춰 줄고 느는 그림 칸(비율 유지, 화면 배율만큼 선명하게).
+    예전엔 그림을 고정 크기로 넣어 작은 화면(1920×1080 150%)에서 창이 화면보다 커지고 아래 버튼이 밖으로 나갔다."""
+
+    def __init__(self, min_w=200, min_h=260):
+        super().__init__()
+        self._pm = None
+        self.setAlignment(Qt.AlignCenter)
+        self.setMinimumSize(min_w, min_h)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+
+    def set_image(self, pm):
+        self._pm = pm
+        self._fit()
+
+    def clear(self):
+        self._pm = None
+        super().clear()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+    def _fit(self):
+        if self._pm is None or self.width() < 2 or self.height() < 2:
+            return
+        dpr = self.devicePixelRatioF()
+        pm = self._pm.scaled(int(self.width() * dpr), int(self.height() * dpr), Qt.KeepAspectRatio,
+                             Qt.SmoothTransformation)
+        pm.setDevicePixelRatio(dpr)
+        super().setPixmap(pm)
+
+
+def fit_to_screen(win, w, h):
+    """창을 원하는 크기(w×h)로 열되, 화면(작업표시줄 제외)보다 크면 화면의 95%에 맞추고 가운데에 둔다.
+    1920×1080 을 150% 로 쓰면 실제로 쓸 수 있는 크기는 1280×670 정도라 고정 크기 창은 아래 버튼이 화면 밖으로 나갔다."""
+    scr = (win.parentWidget().screen() if win.parentWidget() else None) or QApplication.primaryScreen()
+    avail = scr.availableGeometry()
+    w, h = min(w, int(avail.width() * 0.95)), min(h, int(avail.height() * 0.95))
+    win.resize(w, h)
+    win.move(avail.x() + (avail.width() - w) // 2, avail.y() + (avail.height() - h) // 2)
 
 
 def imwrite(path, img, params=()):
@@ -146,7 +189,7 @@ class CornerEditor(QDialog):
         hint.setStyleSheet('color: gray;')
         lay.addWidget(hint)
         lay.addWidget(buttons)
-        self.resize(1100, 850)
+        fit_to_screen(self, 1100, 850)
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -334,9 +377,7 @@ class PnoDialog(QDialog):
         super().__init__(parent)
         self.pids, self.ask, self.on_answer, self.i = pids, ask, on_answer, 0
         self.setWindowTitle('쪽 번호 입력')
-        self.img = QLabel()
-        self.img.setAlignment(Qt.AlignCenter)
-        self.img.setMinimumSize(520, 720)
+        self.img = FitImage(240, 320)
         self.head = QLabel()
         self.head.setStyleSheet('font-size: 15px; font-weight: bold;')
         self.around = QLabel()
@@ -375,7 +416,7 @@ class PnoDialog(QDialog):
         lay = QHBoxLayout(self)
         lay.addWidget(self.img, 1)
         lay.addLayout(side)
-        self.resize(1000, 860)
+        fit_to_screen(self, 1000, 860)
         self._show()
 
     def _cover(self, kind, on):
@@ -393,7 +434,7 @@ class PnoDialog(QDialog):
         pid = self.pids[self.i]
         img, around, guess, current, cover = self.ask(pid)
         pm = QPixmap.fromImage(to_qimage(img))
-        self.img.setPixmap(pm.scaled(520, 760, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.img.set_image(pm)
         self.head.setText(f'{self.i + 1} / {len(self.pids)}')
         now = {'front': '표지', 'back': '뒷표지'}.get(cover) or (f'p.{current}' if current is not None else '없음(못 읽음)')
         self.around.setText(around + f'\n지금 번호: {now}')
@@ -449,10 +490,7 @@ class ReviewDialog(QDialog):
         self.reason.setStyleSheet('color: #c62828; font-size: 14px;')
         self.reason.setWordWrap(True)
         # 기본은 결과물 한 장을 크게. 결과만으로 애매할 때만 원본과 감지 영역을 옆에 띄운다
-        self.out_img, self.raw_img = QLabel(), QLabel()
-        for lb in (self.out_img, self.raw_img):
-            lb.setAlignment(Qt.AlignCenter)
-            lb.setMinimumSize(420, 600)
+        self.out_img, self.raw_img = FitImage(240, 320), FitImage(240, 320)
         self.raw_img.hide()
         imgs = QHBoxLayout()
         imgs.addWidget(self.out_img, 1)
@@ -505,7 +543,7 @@ class ReviewDialog(QDialog):
         lay.addWidget(self.reason)
         lay.addLayout(body, 1)
         lay.addLayout(nav)
-        self.resize(1150, 900)
+        fit_to_screen(self, 1150, 900)
         self._show()
 
     # --- 표시 ---
@@ -548,7 +586,7 @@ class ReviewDialog(QDialog):
             if lb is self.raw_img and not both:
                 continue
             pm = QPixmap.fromImage(to_qimage(img))
-            lb.setPixmap(pm.scaled(560 if both else 900, 780, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            lb.set_image(pm)
         self.sp_edge.blockSignals(True)
         self.sp_edge.setValue(p.get('edge_mm', w.opt['edge_mm']))
         self.sp_edge.blockSignals(False)
@@ -653,7 +691,7 @@ class DupDialog(QDialog):
         lay.addWidget(hint)
         lay.addLayout(row)
         self.setWindowTitle('중복 쪽 정리')
-        self.resize(1300, 900)
+        fit_to_screen(self, 1300, 900)
         self._show()
 
     def _show(self):
@@ -668,12 +706,9 @@ class DupDialog(QDialog):
         # 3~4장은 2×2: 세로 두 줄을 가로 칸 안에 넣는다
         columns = [QVBoxLayout() for _ in range(cols)]
         self.cells = []
-        avail_h = 760 if len(cands) <= 2 else 370
         for k, (pid, img, desc) in enumerate(cands):
-            cell = QLabel()
-            cell.setAlignment(Qt.AlignCenter)
-            pm = QPixmap.fromImage(to_qimage(img))
-            cell.setPixmap(pm.scaled(600, avail_h, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            cell = FitImage(160, 200)
+            cell.set_image(QPixmap.fromImage(to_qimage(img)))
             cell.setCursor(Qt.PointingHandCursor)
             cell.mousePressEvent = lambda e, k=k: self._select(k)
             cell.mouseDoubleClickEvent = lambda e, k=k: (self._select(k), self._keep())
@@ -937,7 +972,7 @@ class MainWindow(QMainWindow):
     def _build_options(self):
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.setSpacing(6)
+        lay.setSpacing(4)
         lay.setContentsMargins(6, 6, 6, 6)
 
         def pair(*items):
@@ -954,9 +989,11 @@ class MainWindow(QMainWindow):
 
         g = QGroupBox('스캔')
         f = QFormLayout(g)
+        f.setVerticalSpacing(4)              # 작은 화면(1920×1080 125%)에서도 스크롤 없이 들어가게
+        f.setContentsMargins(9, 4, 9, 5)
         self.devices = []           # 찾은 스캐너 [{'dev','name','kind'}]
         self.cb_dev = QComboBox()
-        self.cb_dev.setMinimumContentsLength(10)
+        self.cb_dev.setMinimumContentsLength(14)
         self.cb_dev.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.cb_dev.setToolTip('네트워크: 공유기로 연결된 복합기(드라이버 불필요)\n드라이버: USB 등 Windows 드라이버로 연결된 스캐너')
         btn_find = QPushButton('찾기')
@@ -965,7 +1002,9 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         row.addWidget(self.cb_dev, 1)
         row.addWidget(btn_find)
-        f.addRow('스캐너', row)
+        # 스캐너 이름은 길다(제조사·모델·연결 방식) — 이름표 옆이 아니라 한 줄을 통째로 쓴다
+        f.addRow(QLabel('스캐너'))
+        f.addRow(row)
         self.cb_source = QComboBox()
         self.cb_source.addItem('피더 (여러 장 자동)', 'Feeder')
         self.cb_source.addItem('평판 (유리판, 한 장씩)', 'Platen')
@@ -982,6 +1021,8 @@ class MainWindow(QMainWindow):
 
         g = QGroupBox('보정')
         f = QFormLayout(g)
+        f.setVerticalSpacing(4)              # 작은 화면(1920×1080 125%)에서도 스크롤 없이 들어가게
+        f.setContentsMargins(9, 4, 9, 5)
         self.chk_crop = QCheckBox('기울기 보정 + 종이 영역만 잘라내기')
         self.chk_uniform = QCheckBox('모든 페이지 같은 크기로 (큰 쪽 기준)')
         self.cb_mode = QComboBox()
@@ -1009,6 +1050,8 @@ class MainWindow(QMainWindow):
 
         g = QGroupBox('방향')
         f = QFormLayout(g)
+        f.setVerticalSpacing(4)              # 작은 화면(1920×1080 125%)에서도 스크롤 없이 들어가게
+        f.setContentsMargins(9, 4, 9, 5)
         self.chk_auto_ori = QCheckBox('자동 판별 (앞면·뒷면별 다수결)')
         self.chk_auto_ori.setEnabled(orient.available())
         f.addRow(self.chk_auto_ori)
@@ -1022,6 +1065,8 @@ class MainWindow(QMainWindow):
 
         g = QGroupBox('빈 페이지')
         f = QFormLayout(g)
+        f.setVerticalSpacing(4)              # 작은 화면(1920×1080 125%)에서도 스크롤 없이 들어가게
+        f.setContentsMargins(9, 4, 9, 5)
         self.chk_blank = QCheckBox('자동으로 제외 — 내용이')
         self.sp_blank = QDoubleSpinBox(suffix=' %', minimum=0.01, maximum=5, singleStep=0.05, decimals=2)
         f.addRow(pair(self.chk_blank, self.sp_blank, '미만'))
@@ -1029,6 +1074,8 @@ class MainWindow(QMainWindow):
 
         g = QGroupBox('저장')
         f = QFormLayout(g)
+        f.setVerticalSpacing(4)              # 작은 화면(1920×1080 125%)에서도 스크롤 없이 들어가게
+        f.setContentsMargins(9, 4, 9, 5)
         self.lb_out = QLabel()
         self.lb_out.setWordWrap(True)
         btn_out = QPushButton('저장 폴더 변경')
@@ -1067,6 +1114,9 @@ class MainWindow(QMainWindow):
             wdg.valueChanged.connect(self._ui_to_opt)
         self.ed_name.editingFinished.connect(self._ui_to_opt)
         self.cb_dev.activated.connect(self._on_dev_chosen)
+        self.cb_dev.currentIndexChanged.connect(lambda *_: self.cb_dev.setToolTip(
+            self.cb_dev.currentText() + '\n\n네트워크: 공유기로 연결된 복합기(드라이버 불필요)\n'
+                                        '드라이버: USB 등 Windows 드라이버로 연결된 스캐너'))
 
         sc = QScrollArea()
         sc.setWidget(w)
@@ -2014,6 +2064,10 @@ class MainWindow(QMainWindow):
         self.cb_dev.addItem('네트워크 주소 직접 입력…', '__manual__')
         idx = self.cb_dev.findData(cur) if cur else -1
         self.cb_dev.setCurrentIndex(idx if idx >= 0 else 0)
+        for i in range(self.cb_dev.count()):      # 이름이 길어 … 로 줄어 보일 때를 위해 전체 이름을 풍선 도움말로
+            self.cb_dev.setItemData(i, self.cb_dev.itemText(i), Qt.ToolTipRole)
+        self.cb_dev.setToolTip(self.cb_dev.currentText() + '\n\n네트워크: 공유기로 연결된 복합기(드라이버 불필요)\n'
+                               '드라이버: USB 등 Windows 드라이버로 연결된 스캐너')
         self.cb_dev.blockSignals(False)
 
     def _on_dev_chosen(self, *_):
