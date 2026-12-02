@@ -5,3 +5,5 @@ build/
 dist/
 *.spec
 *.log
+build_info.py
+UPDATE_SPEC.md
