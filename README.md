@@ -36,7 +36,9 @@
 - **다시 스캔해도 제자리에 들어갑니다.** 문제 있는 쪽만 다시 넣으면 원래 자리를 찾아 바꿔 끼웁니다. 애매하면 바꾸지 않습니다.
 - **빈 페이지는 알아서 뺍니다.** PDF 품질(무손실까지)이나 PNG 저장도 고를 수 있습니다.
 
-스캐너하고만 통신합니다(같은 네트워크의 스캐너 찾기 포함). 업데이트 확인·통계·외부 전송은 없습니다.
+스캐너하고만 통신합니다(같은 네트워크의 스캐너 찾기 포함). 인터넷은 켤 때 GitHub에서 새 판이 있는지 확인할 때만 씁니다(판 정보 파일만 받고, 기기·개인 정보는 보내지 않음). 상태줄 [업데이트] 창에서 "업데이트 확인하지 않기"를 켜면 이것도 하지 않습니다. 통계·외부 전송은 없습니다.
+
+**업데이트:** 새 판이 있으면 켤 때 알려 줍니다. [지금 업데이트]를 누르면 바뀐 부분만 받아 바꾸고 다시 켭니다. 새 판이 켜지지 않으면 원래 판으로 되돌립니다. 설치 폴더에 쓸 권한이 없는 곳(Program Files 등)에 두었다면 관리자 권한을 한 번 묻습니다.
 
 ---
 
@@ -64,7 +66,7 @@ See [Releases](https://github.com/rere1123rgb/bookscan/releases). Windows 10/11 
 
 Page detection was developed and tested with one feeder-equipped multifunction printer. Other scanners should work for scanning, but if a scanner fills the area outside the paper differently, some pages may need their corners adjusted by hand (모서리 조정).
 
-The app talks only to the scanner on your local network. It does not check for updates or send any data.
+The app talks to the scanner on your local network, and at startup checks GitHub for a newer version (it only downloads a small version file and sends no device or personal information). You can turn the check off in the update window. Updates download only the changed parts, restart the app, and roll back if the new version fails to start. No telemetry.
 
 ### Build
 
