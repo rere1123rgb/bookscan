@@ -10,6 +10,7 @@ version.json(판 번호·두 묶음의 주소·크기·SHA-256·runtime id)을 �
 import hashlib
 import json
 import os
+import ssl
 import subprocess
 import sys
 import time
@@ -118,6 +119,7 @@ class Updater:
         self.url, self.build, self.exe_name = url, build, exe_name
         self.work_dir = work_dir
         self.install_dir = install_dir
+        self.last_error = ''        # 마지막 확인이 실패한 이유(화면에 보임)
         self.token = ''             # 설치 시도마다 새로: 늦게 뜬 지난 시도의 도우미가 이번 표시를 보지 않게
 
     @staticmethod
@@ -146,24 +148,65 @@ class Updater:
             pass
 
     # ---- 확인 ----
+    @staticmethod
+    def _ssl_context():
+        """Windows 인증서 저장소 + certifi 묶음. 파이썬 접속은 Windows 가 최상위 인증서를 필요할 때 받아 오게 하지 못해
+        새로 설치했거나 오래 안 쓴 PC 에서 저장소만으로는 GitHub 인증서 확인이 실패할 수 있다."""
+        ctx = ssl.create_default_context()
+        try:
+            import certifi
+            ctx.load_verify_locations(cafile=certifi.where())
+        except Exception:
+            pass
+        return ctx
+
+    @staticmethod
+    def _is_cert_error(e):
+        return isinstance(e, ssl.SSLCertVerificationError) or \
+            isinstance(getattr(e, 'reason', None), ssl.SSLCertVerificationError)
+
+    def _prime_windows_certs(self, url):
+        """Windows 자체 접속(curl.exe, schannel)으로 한 번 접속해 Windows 가 빠진 최상위 인증서를 받아 오게 한다."""
+        curl = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'curl.exe')
+        if not os.path.exists(curl):
+            return
+        try:
+            subprocess.run([curl, '-s', '-I', '-L', '-m', '15', '-A', USER_AGENT, url], capture_output=True,
+                           timeout=30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except Exception:
+            pass
+
     def _open(self, url, timeout=20):
-        return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': USER_AGENT}), timeout=timeout)
+        req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
+        try:
+            return urllib.request.urlopen(req, timeout=timeout, context=self._ssl_context())
+        except Exception as e:
+            if not self._is_cert_error(e):
+                raise
+            self.note(f'인증서 확인 실패, Windows 인증서를 받아 다시 시도: {e}')
+            self._prime_windows_certs(url)
+            return urllib.request.urlopen(req, timeout=timeout, context=self._ssl_context())
 
     def check(self):
-        """('disabled'|'failed'|'none'|'available', manifest 또는 None). 인터넷이 안 되면 failed."""
+        """('disabled'|'failed'|'none'|'available', manifest 또는 None). 인터넷이 안 되면 failed(이유는 last_error·기록)."""
+        self.last_error = ''
         if not self.enabled:
             return 'disabled', None
         try:
             with self._open(self.url) as r:
                 if r.status != 200:
-                    return 'failed', None
+                    raise UpdateError(f'응답 {r.status}')
                 text = r.read(1 << 20).decode('utf-8', 'replace')
-        except Exception:
+            m = Manifest.parse(text)
+            if m is None:
+                raise UpdateError('판 정보가 올바르지 않습니다')
+        except Exception as e:
+            self.last_error = ('인증서를 확인하지 못했습니다' if self._is_cert_error(e) else str(getattr(e, 'reason', e)))[:200]
+            self.note(f'확인 실패: {type(e).__name__}: {e}')
             return 'failed', None
-        m = Manifest.parse(text)
-        if m is None:
-            return 'failed', None
-        return ('available' if m.is_newer_than(self.build) else 'none'), m
+        status = 'available' if m.is_newer_than(self.build) else 'none'
+        self.note(f'확인: {status} (최신 {m.version}, 지금 {self.build})')
+        return status, m
 
     # ---- 받기 ----
     def installed_runtime_id(self):

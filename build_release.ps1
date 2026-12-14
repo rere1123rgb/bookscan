@@ -32,6 +32,9 @@ if (-not (Test-Path $py)) {
     & $py -m pip install -r requirements.txt pyinstaller
     & $py -m pip install --no-deps 'rapidocr_onnxruntime==1.4.4'
 }
+# An existing build venv may predate a new requirement (e.g. certifi): install whatever is missing
+& $py -m pip install -q --disable-pip-version-check -r requirements.txt
+if ($LASTEXITCODE) { throw 'pip install failed' }
 
 # Build stamp (yyyyMMddHHmm) = update version number. build_info.py is not in the repository.
 $stamp = [long](Get-Date -Format 'yyyyMMddHHmm')
@@ -43,6 +46,7 @@ try {
     & $py -m PyInstaller --noconfirm --clean --windowed --name bookscan `
         --add-data 'models;models' `
         --collect-data rapidocr_onnxruntime `
+        --collect-data certifi `
         --collect-submodules winrt `
         --hidden-import build_info `
         --exclude-module tkinter --exclude-module sympy --exclude-module matplotlib `
@@ -58,6 +62,8 @@ Remove-Item -Recurse -Force dist\bookscan\_internal\pythonwin -ErrorAction Silen
 # PySide6, so a PC without the VC++ redistributable would otherwise fail to load them
 Copy-Item dist\bookscan\_internal\PySide6\msvcp140*.dll dist\bookscan\_internal\
 Copy-Item README.md, THIRD_PARTY_NOTICES.md, '바로가기 만들기.bat' dist\bookscan\
+# The update check needs the certifi CA bundle on PCs whose Windows root store is not filled yet
+if (-not (Test-Path dist\bookscan\_internal\certifi\cacert.pem)) { throw 'certifi\cacert.pem missing from the build' }
 
 # runtime id after all post-processing, with the same rule the app uses (updater.runtime_id_of)
 $rt = & $py -c "import sys; sys.path.insert(0, '.'); import updater; i, n = updater.runtime_id_of(r'dist\bookscan\_internal'); print(i, n)"
