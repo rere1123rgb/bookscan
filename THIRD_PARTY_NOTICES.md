@@ -20,5 +20,6 @@ The release zip bundles the following components. Each remains under its own lic
 | PyYAML | MIT | https://github.com/yaml/pyyaml |
 | PyWinRT (winrt-runtime, Windows.* projections) | MIT | https://github.com/pywinrt/pywinrt |
 | lxml | BSD-3-Clause | https://lxml.de/ |
+| certifi (Mozilla CA certificate bundle) | MPL-2.0 | https://github.com/certifi/python-certifi |
 
 The LGPL libraries (Qt, img2pdf, GEOS) are shipped as separate, unmodified files in the `_internal` folder and can be replaced with other compatible builds.
