@@ -854,7 +854,8 @@ class UpdateDialog(QDialog):
         elif available:
             title, body = ('새 판으로 업데이트합니다' if self.auto else '새 판이 있습니다'), f'{m.date}  ·  {m.note}'
         elif w.update_kind == 'failed':
-            title, body = '새 판을 확인하지 못했습니다', '인터넷 연결을 확인한 뒤 [다시 확인]을 눌러 주세요.'
+            title, body = '새 판을 확인하지 못했습니다', '인터넷 연결을 확인한 뒤 [다시 확인]을 눌러 주세요.' + (
+                f'\n(이유: {w.upd.last_error})' if w.upd.last_error else '')
         elif w.update_kind == 'disabled':
             title, body = '업데이트를 확인할 수 없는 판입니다', ''
         else:

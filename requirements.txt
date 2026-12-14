@@ -10,6 +10,7 @@ shapely
 pyyaml
 six
 tqdm
+certifi==2026.11.20
 winrt-runtime==3.2.1
 winrt-Windows.Devices.Scanners==3.2.1
 winrt-Windows.Devices.Enumeration==3.2.1
