@@ -1,26 +1,47 @@
-# bookscan (책 스캔 도우미)
+# 책 스캔 도우미 (bookscan)
 
-직접 자른 책을 복합기로 스캔하면, 기울기·크기·방향·빈 페이지·쪽 번호까지 정리해서 PDF 한 권으로 만들어 주는 윈도우 프로그램입니다.
+> **화면은 한국어만 지원합니다. / This program is available in Korean only.** [English summary](#english)
 
-> **시험판(베타)입니다.** 개인이 만들어 쓰던 도구를 공개한 것이고, 피더(양면) 달린 복합기 한 기종으로만 실물 시험을 했습니다. 다른 스캐너나 문서에서는 예상과 다르게 동작할 수 있습니다. 문제가 있으면 [Issues](https://github.com/rere1123rgb/bookscan/issues)에 알려 주세요(스캔 원본 이미지나 화면을 함께 올려 주시면 고치기 쉽습니다. 개인정보는 가려 주세요).
+직접 자른 책을 복합기로 스캔해 PDF 한 권으로 정리하는 무료 윈도우 프로그램입니다. 기울기와 크기를 맞추고, 빈 페이지를 빼고, 빠진 쪽을 알려 줍니다. 윈도우 10/11(64비트)에서 쓸 수 있습니다.
 
-[English](#english) below.
+> **시험판(베타)입니다.** 자동 급지(양면) 복합기 한 기종으로만 실물 시험을 했습니다. 다른 스캐너나 문서에서는 다르게 동작할 수 있습니다. 문제가 있으면 [Issues](https://github.com/rere1123rgb/bookscan/issues)에 알려 주세요. 스캔 원본 이미지를 함께 올려 주시면 고치기 쉽습니다(개인정보는 가려 주세요).
+
+![책 스캔 도우미 사용 예](docs/demo.gif)
+
+## 이럴 때 쓰세요
+
+- 책을 직접 잘라 스캔해서 PDF로 만들 때(자가 스캔, 북스캔)
+- 스캔한 쪽의 기울기와 크기를 하나하나 손으로 맞추기 번거로울 때
+- 빠졌거나 두 번 들어간 쪽이 있는지 확인하고 싶을 때
+- 이미 스캔해 둔 이미지를 PDF 한 권으로 정리하고 싶을 때
+
+OCR(글자 인식) PDF를 만드는 기능은 없습니다.
 
 ## 다운로드
 
-[Releases](https://github.com/rere1123rgb/bookscan/releases)에서 `bookscan-*.zip`을 받아 압축을 풀고 `bookscan.exe`를 실행합니다. 설치는 필요 없습니다. 윈도우 10/11(64비트)용입니다. 같은 폴더의 `바로가기 만들기.bat`을 실행하면 바탕화면과 시작 메뉴에 바로가기가 생깁니다.
+1. [최신 버전](https://github.com/rere1123rgb/bookscan/releases/latest)에서 `bookscan-날짜.zip`을 받아 압축을 풉니다.
+2. `bookscan.exe`를 실행합니다. 바로가기가 필요하면 같은 폴더의 `바로가기 만들기.bat`을 실행합니다.
 
-코드 서명이 없어서 처음 실행할 때 파란 "Windows의 PC 보호" 창이 뜰 수 있습니다. **추가 정보 → 실행**을 누르면 됩니다.
+코드 서명(유료 인증서)이 없는 개인 프로그램이라 처음 실행할 때 "Windows의 PC 보호" 창이 뜰 수 있습니다. **추가 정보 → 실행**을 누르면 됩니다.
+
+사용 방법과 화면 사진: [블로그 글](https://you-jam.tistory.com/3)
 
 ## 쓸 수 있는 스캐너
 
-프로그램을 켜면 스캐너를 자동으로 찾아 오른쪽 [스캔]의 목록에 넣어 둡니다.
+- **공유기로 연결한 복합기**: 드라이버 없이 씁니다(eSCL·AirScan·Mopria 지원 기종).
+- **USB로 연결한 스캐너·복합기**: 제조사의 Windows 드라이버(WIA)로 씁니다. 양면 스캔은 드라이버마다 다릅니다.
+- **목록에 안 보이면**: 복합기를 깨운 뒤 [찾기]를 누르거나, "네트워크 주소 직접 입력…"에 복합기 IP를 넣습니다.
 
-- **공유기(와이파이·랜선)로 연결한 복합기:** 드라이버 없이 바로 됩니다. 요즘 복합기 대부분이 지원하는 네트워크 스캔(eSCL·AirScan·Mopria)을 씁니다.
-- **USB로 연결한 복합기, 또는 제조사 드라이버만 설치한 경우:** Windows 드라이버(WIA)를 통해 스캔합니다. 양면 스캔 지원은 드라이버마다 다르고, 안 되면 한 면씩 스캔합니다.
-- **목록에 안 보이면:** 복합기를 깨운 뒤 [찾기]를 누르거나, 목록의 "네트워크 주소 직접 입력…"에 복합기 IP를 넣으세요. 다른 프로그램으로 스캔해 둔 이미지는 [파일 불러오기]로 정리할 수 있습니다.
+## 자주 묻는 질문
 
-피더 달린 복합기 한 기종으로만 실물 시험을 했습니다. 다른 기종에서는 일부 쪽의 모서리를 손으로 조정([모서리 조정])해야 할 수 있습니다.
+**스캐너가 '스캔 중'에서 멈춰요.**
+복합기에 이전 작업이 걸려 있는 경우입니다. 복합기 화면에서 작업을 취소한 뒤 다시 시도합니다.
+
+**빠진 쪽만 다시 스캔할 수 있나요?**
+네. 그 쪽만 다시 넣으면 원래 자리를 찾아 넣습니다. 확실하지 않으면 바꾸지 않습니다.
+
+**인터넷 연결이 필요한가요?**
+기본적으로 필요 없습니다. 새 버전을 확인하고 받을 때만 접속하고(끌 수 있음), 그 밖에는 같은 네트워크의 스캐너하고만 통신합니다. PC에서 보내는 정보는 없습니다.
 
 ## 알려진 한계
 
@@ -28,29 +49,9 @@
 - 테두리가 인쇄된 문서는 그 테두리를 종이 끝으로 잡을 수 있습니다. 이런 쪽은 "확인 필요"(빨간 테두리)로 표시되니 [모서리 조정]으로 고쳐 주세요.
 - 한 장만 피더에 넣으면 기종에 따라 종이가 걸릴 수 있습니다. 걸리면 앱이 알려 줍니다.
 
-## 이런 게 편해요
-
-- **넣고 누르면 정리까지 끝납니다.** 종이 부분만 찾아 기울기를 바로잡고 잘라 내고, 위아래 방향도 알아서 맞춥니다.
-- **모든 쪽이 같은 크기가 됩니다.** 가장 큰 쪽에 맞춰 작은 쪽에 여백을 붙입니다.
-- **빠진 쪽, 겹친 쪽을 알려 줍니다.** 쪽 번호를 읽어서 문제 있는 쪽만 표시하고, 그 쪽만 모아서 검토할 수 있습니다.
-- **다시 스캔해도 제자리에 들어갑니다.** 문제 있는 쪽만 다시 넣으면 원래 자리를 찾아 바꿔 끼웁니다. 애매하면 바꾸지 않습니다.
-- **빈 페이지는 알아서 뺍니다.** PDF 품질(무손실까지)이나 PNG 저장도 고를 수 있습니다.
-
-스캐너하고만 통신합니다(같은 네트워크의 스캐너 찾기 포함). 인터넷은 켤 때 GitHub에서 새 판이 있는지 확인할 때만 씁니다(판 정보 파일만 받고, 기기·개인 정보는 보내지 않음). 상태줄 [업데이트] 창에서 "업데이트 확인하지 않기"를 켜면 이것도 하지 않습니다. 통계·외부 전송은 없습니다.
-
-**업데이트:** 새 판이 있으면 켤 때 알려 줍니다. [지금 업데이트]를 누르면 바뀐 부분만 받아 바꾸고 다시 켭니다. 새 판이 켜지지 않으면 원래 판으로 되돌립니다. 설치 폴더에 쓸 권한이 없는 곳(Program Files 등)에 두었다면 관리자 권한을 한 번 묻습니다.
-
----
-
 ## English
 
-Windows desktop app that turns a book scanned through a network scanner's document feeder into one clean PDF: it scans, straightens and crops every page, makes all pages the same size, drops blank pages, checks page numbers, and saves PDF or PNG.
-
-> The UI is available in Korean only.
-
-> **Beta.** A personal tool made public. Tested on real hardware with one scanner (a multifunction printer with a duplex feeder) only; other scanners and documents may behave differently. Please report problems in [Issues](https://github.com/rere1123rgb/bookscan/issues), ideally with the raw scan image (blur any personal information).
-
-### Features
+**Korean only. Beta:** tested on real hardware with one duplex-feeder multifunction printer. A free Windows 10/11 (64-bit) desktop app that turns a cut book scanned through a document feeder into one clean PDF. Download the zip from [Releases](https://github.com/rere1123rgb/bookscan/releases/latest), unzip it and run `bookscan.exe`.
 
 - Scans from network scanners that support eSCL (AirScan / Mopria) with no driver, found automatically (Windows-registered devices and mDNS), or from any scanner with a Windows WIA driver (USB or vendor driver). Feeder (duplex where supported) or flatbed.
 - Detects the paper area of each page, deskews and crops it, and pads smaller pages on the spine side so every page ends up the same size.
@@ -60,15 +61,7 @@ Windows desktop app that turns a book scanned through a network scanner's docume
 - Review problem pages one by one, reorder with drag and drop, cut/copy/paste, rotate, exclude.
 - Saves PDF (JPEG quality presets or lossless) and/or PNG. Images already on disk can be loaded instead of scanning.
 
-### Download
-
-See [Releases](https://github.com/rere1123rgb/bookscan/releases). Windows 10/11 (64-bit). Unzip and run `bookscan.exe` (`바로가기 만들기.bat` adds desktop and Start menu shortcuts).
-
-Page detection was developed and tested with one feeder-equipped multifunction printer. Other scanners should work for scanning, but if a scanner fills the area outside the paper differently, some pages may need their corners adjusted by hand (모서리 조정).
-
-The app talks to the scanner on your local network, and at startup checks GitHub for a newer version (it only downloads a small version file and sends no device or personal information). You can turn the check off in the update window. Updates download only the changed parts, restart the app, and roll back if the new version fails to start. No telemetry.
-
-### Build
+## 빌드 (Build)
 
 Requirements: Python 3.10 (64-bit).
 
