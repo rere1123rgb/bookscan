@@ -103,30 +103,133 @@ def suggest(pages, i):
     return i + 1
 
 
+_RAW = re.compile(r'^(.+)-(?:imp)?(\d{4})\.\w+$')
+NEAR = 15           # 번호가 이어지는지 볼 앞뒤 범위(스캔 순번)
+
+
+def _batches(pages):
+    """[(묶음 이름, [(스캔 순번, 목록 위치)...])]. 목록에서 순서를 바꿔도 스캔 순번은 그대로라 번호가 흔들리지 않는다."""
+    out = {}
+    for i, p in enumerate(pages):
+        m = _RAW.match(p.get('raw') or '')
+        key, n = (m.group(1), int(m.group(2))) if m else ('', i)
+        out.setdefault(key, []).append((n, i))
+    return [(k, sorted(v)) for k, v in out.items()]
+
+
+def _support(batch, cands, band, step):
+    """{목록 위치: {번호: 앞뒤에서 이어지는 페이지 수}} — 스캔 순번이 1 늘 때 번호가 step(+1/-1)씩 바뀌는지."""
+    vals = [(n, i, {v for b, _, v in cands[i] if b == band}) for n, i in batch]
+    res = {}
+    for a, (n, i, vs) in enumerate(vals):
+        for v in vs:
+            c = 0
+            for k in range(max(a - NEAR, 0), min(a + NEAR + 1, len(vals))):
+                m, _, other = vals[k]
+                if k != a and v + step * (m - n) in other:
+                    c += 1
+            res.setdefault(i, {})[v] = c
+    return res
+
+
 def _assign_auto(pages, rots=None):
     """pages(목록 순서)의 'pno_cands' 로 쪽 번호 자리를 정하고 page['pno'] 를 채운다(못 읽으면 None).
+    한 번에 스캔한 묶음마다 번호가 1씩 커지는지(앞에서부터) 작아지는지(뒤에서부터 거꾸로) 따로 본다.
+    앞뒤 번호가 이어지는데 그 쪽만 못 읽었으면 순서로 채운다.
     rots: 페이지마다 실제 결과 방향(없으면 OCR 때 방향 그대로).
+    'pno_est' 에는 번호 없는 쪽(표지·간지)의 자리 추정값을 넣는다(정렬용).
     반환: (고른 띠 이름 또는 None(쪽 번호가 있는 책으로 보기 어려울 때), 규칙에 맞은 페이지 수)."""
     rots = rots or [p.get('pno_rot', 0) for p in pages]
     cands = [_cands(p, r) for p, r in zip(pages, rots)]
-    votes = Counter()
-    for i, p in enumerate(pages):
-        for band, _, v in cands[i]:
-            votes[(band, v - i)] += 1               # 같은 띠·같은 차이(쪽 번호 - 순번)가 많을수록 쪽 번호
-    if not votes:
-        for p in pages:
-            p['pno'] = None
-        return None, 0
-    (band, offset), n = votes.most_common(1)[0]
+    for p in pages:
+        p['pno'] = p['pno_est'] = None
+    batches = _batches(pages)
+    best = (0, None, None)
+    for band in ('top', 'bottom'):
+        plan, total = [], 0
+        for _, b in batches:
+            opts = []
+            for step in (1, -1):
+                sup = _support(b, cands, band, step)
+                sure = {}
+                for i, vs in sup.items():
+                    v = max(vs, key=vs.get)
+                    if vs[v] >= 2:
+                        sure[i] = v
+                opts.append((len(sure), step, sure))
+            top = max(opts, key=lambda o: o[0])
+            plan.append((b, top[1], top[2]))
+            total += top[0]
+        if total > best[0]:
+            best = (total, band, plan)
+    n, band, plan = best
     if n < max(3, len(pages) * 0.2):                # 규칙에 맞는 페이지가 너무 적으면 쪽 번호 없는 책
-        for p in pages:
-            p['pno'] = None
         return None, n
-    for i, p in enumerate(pages):
-        vals = [v for b, _, v in cands[i] if b == band]
-        # 띠 안에 숫자가 여럿이면 순서상 기대값에 가장 가까운 것
-        p['pno'] = min(vals, key=lambda v: abs(v - (i + offset))) if vals else None
+    spots = [x for b, _, sure in plan for _, i in b if i in sure
+             for bd, x, v in cands[i] if bd == band and v == sure[i]]
+
+    def at_spot(x):
+        """다른 페이지에서 쪽 번호가 있던 가로 자리인가(본문 속 숫자·연도를 거른다)."""
+        return sum(abs(x - s) < 0.03 for s in spots) >= max(2, len(spots) * 0.05)
+
+    votes = Counter(v - i for i, c in enumerate(cands) for b, _, v in c if b == band)
+    offset = votes.most_common(1)[0][0] if votes else 0
+    for b, step, sure in plan:
+        for a, (num, i) in enumerate(b):
+            p = pages[i]
+            if i in sure:
+                p['pno'] = sure[i]
+                continue
+            prev = next(((m, sure[k]) for m, k in reversed(b[:a]) if k in sure), None)
+            nxt = next(((m, sure[k]) for m, k in b[a + 1:] if k in sure), None)
+            here = [v + step * (num - m) for m, v in (x for x in (prev, nxt) if x)]
+            vals = [(x, v) for bd, x, v in cands[i] if bd == band]
+            spot = [v for x, v in vals if at_spot(x)]
+            # '131' 이 '1','31' 로 떨어져 읽히기도 한다: 같은 자리 숫자를 이으면 앞뒤 번호에 맞는지 본다
+            joined = {}
+            for x, v in vals:
+                joined[x] = joined.get(x, '') + str(v)
+            whole = [h for h in here if str(h) in joined.values()]
+            if whole:
+                p['pno'] = whole[0]
+            elif len(here) == 2 and here[0] == here[1]:
+                p['pno'] = here[0]                 # 앞뒤가 딱 이어진다: 못 읽었거나 잘못 읽은 쪽
+            elif len(here) == 2:                   # 사이에 빠진 쪽이 있거나 다른 쪽이 끼어 있다
+                lo, hi = sorted((prev[1], nxt[1]))
+                ok = [v for v in spot if lo < v < hi] or spot
+                p['pno'] = ok[0] if ok else None
+            elif here:                             # 묶음의 맨 앞·맨 뒤(표지일 수 있다)
+                p['pno'] = here[0] if here[0] in spot else spot[0] if spot else None
+            elif vals:                             # 몇 장만 다시 스캔한 묶음: 견줄 앞뒤가 없다
+                pool = spot or [v for _, v in vals]
+                p['pno'] = min(pool, key=lambda v: abs(v - (i + offset)))
+            if here:
+                near = min((x for x in (prev, nxt) if x), key=lambda x: abs(x[0] - num))
+                p['pno_est'] = near[1] + step * (num - near[0])
     return band, n
+
+
+def sort_order(pages):
+    """쪽 번호 순서로 놓은 목록 위치들. 번호 없는 쪽(표지·간지·빈 면)은 스캔 때 이웃하던 쪽 옆에 둔다."""
+    key, last = [], None
+    for i, p in enumerate(pages):
+        v = p['pno'] if p.get('pno') is not None else p.get('pno_est')
+        if v is None:
+            v = last if last is not None else float('-inf')
+        last = v
+        key.append((v, 0 if p.get('pno') is not None else (-1 if p.get('pno_est') is not None and v <= 0 else 1), i))
+    return [k[2] for k in sorted(key)]
+
+
+def is_reversed(pages):
+    """번호가 뒤에서부터 거꾸로 놓인 구간이 있나(6쪽 이상 이어서 1씩 작아짐)."""
+    run = 0
+    for a, b in zip(pages, pages[1:]):
+        x, y = a.get('pno'), b.get('pno')
+        run = run + 1 if x is not None and y is not None and y == x - 1 else 0
+        if run >= 5:
+            return True
+    return False
 
 
 def check(pages):

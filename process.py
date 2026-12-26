@@ -279,6 +279,26 @@ def assign_auto_rotation(pages):
         p['auto_rot'] = orient.fix_rotation((k_all + dev) % 4)
 
 
+def _borrow_bottom(f, b):
+    """같은 종이의 앞·뒷면은 아래 끝 높이가 같다(같은 순간에 읽는다). 한 면의 아랫변만 확실하면 다른 면에 쓴다.
+    스캔 폭을 꽉 채우는 큰 책은 옆선이 안 보여 면 전체를 빌려 올 수 없어도 아랫변은 이렇게 바로잡을 수 있다."""
+    cf, cb = (dict(p.get('auto_side_conf') or {}) for p in (f, b))
+    good, weak, cg, cw = (f, b, cf, cb) if cf.get('B', 0) >= cb.get('B', 0) else (b, f, cb, cf)
+    if cg.get('B', 0) < 0.9 or cw.get('B', 0) >= 0.9 or min(cw.get('L', 0), cw.get('R', 0)) >= 0.5:
+        return      # 옆선이 보이는 종이는 면 전체를 빌려 오는 쪽(아래)이 더 정확하다
+    g, q = np.array(good['auto_quad'], float), np.array(weak['auto_quad'], float)
+    if abs(quad_size(g)[0] - quad_size(q)[0]) * 25.4 / good.get('dpi', 300) > 5:
+        return      # 너비부터 다르면 면 전체를 빌려 오는 쪽(아래)에서 다룬다
+    down = (q[3] - q[0]) / max(np.linalg.norm(q[3] - q[0]), 1)
+    move = down * (g[2:, 1].mean() - q[2:, 1].mean()) / down[1]
+    q[2] += move
+    q[3] += move
+    side = {**cw, 'B': round(cg['B'] * 0.95, 2)}
+    for k, o in (('L', 'R'), ('R', 'L')):       # 뒷면은 좌우가 뒤집힌다
+        side[k] = max(side.get(k, 0), round(cg.get(o, 0) * 0.95, 2))
+    weak.update(quad=q.tolist(), side_conf=side, conf=min(side['L'], side['R'], side['B']), from_mate=True)
+
+
 def reconcile_sheets(pages, mm_tol=5.0):
     """양면 스캔: 같은 종이의 앞·뒷면은 크기가 같다. 한 면은 확실히 잡혔는데(신뢰도 0.8↑) 다른 면이
     그보다 5mm 넘게 다르거나 불확실하면, 확실한 면의 영역을 좌우로 뒤집어 다른 면에 쓴다.
@@ -303,7 +323,10 @@ def reconcile_sheets(pages, mm_tol=5.0):
                          top_ok=p.get('auto_top_ok', True), from_mate=False)
         if not (f and b):
             continue
+        _borrow_bottom(f, b)
         good, weak = (f, b) if f.get('auto_conf', 0) >= b.get('auto_conf', 0) else (b, f)
+        if weak.get('from_mate'):
+            continue
         if good.get('auto_conf', 0) < 0.8:
             continue
         gs, ws = quad_size(good['auto_quad']), quad_size(weak['auto_quad'])

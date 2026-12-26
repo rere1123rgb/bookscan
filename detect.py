@@ -21,7 +21,8 @@ WORK_DPI = 150
 # 7: 변마다 신뢰도도 돌려준다(확인 표시 이유 안내용)
 # 8: (분석 단계) 쪽 번호 후보 읽기 추가 — 다시 분석해야 채워진다
 # 9: 종이가 스캔 영역을 넘거나 꽉 채우는 경우(A4 등)·말이 안 되는 모양 처리
-VERSION = 9
+# 10: 종이가 스캔 폭을 꽉 채워 옆선이 안 보이는 책: 글줄로 기울기를 잡고, 아랫변 밖에 글자가 있으면 넓힌다
+VERSION = 10
 
 
 def _edge_in_profile(p):
@@ -105,6 +106,52 @@ def _intersect(l1, l2):
     return x1 + t * vx1, y1 + t * vy1
 
 
+def _content_skew(g):
+    """글줄·표 선이 기운 각도(도, 오른쪽으로 갈수록 내려가면 양수). 확실하지 않으면 None.
+    글줄 방향으로 더하면 줄과 줄 사이가 가장 또렷이 갈리는 각도를 찾는다(±3°, 가로·세로로 놓인 글 모두)."""
+    k = 0.6
+    b = (cv2.resize(g, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) < 170).astype(np.uint8) * 255
+    m = max(int(min(b.shape) * .04), 1)
+    b = b[m:-m, m:-m]
+    if (b > 0).mean() < 0.004 or (b > 0).mean() > 0.6:
+        return None
+    best = None
+    for img, sign in ((b, 1), (np.ascontiguousarray(np.rot90(b)), 1)):
+        h, w = img.shape
+
+        def score(a):
+            r = cv2.warpAffine(img, cv2.getRotationMatrix2D((w / 2, h / 2), a, 1), (w, h),
+                               flags=cv2.INTER_LINEAR).sum(1, dtype=np.float64)
+            return float((np.diff(r) ** 2).sum())
+        angles = np.arange(-3, 3.01, .25)
+        coarse = np.array([score(a) for a in angles])
+        a0 = angles[int(coarse.argmax())]
+        if abs(a0) > 2.8:
+            continue                      # 범위 끝 = 봉우리를 못 찾음
+        fine = [(score(a), a) for a in np.arange(a0 - .25, a0 + .251, .05)]
+        top, a = max(fine)
+        sharp = top / max(float(np.median(coarse)), 1.0)
+        if best is None or top > best[0]:
+            best = (top, a, sharp)
+    return best[1] if best and best[2] >= 1.5 else None
+
+
+def _text_bottoms(g):
+    """글자처럼 생긴 덩어리(높이 1.5mm 이상)들의 아래 끝 점 (n×2). 없으면 None.
+    점 하나씩 세면 쪽 번호·각주처럼 작은 글은 티끌과 구분되지 않아서 덩어리 모양으로 본다.
+    종이 끝의 그림자 선·얼룩은 얇아서, 스캔 테두리의 검은 띠는 테두리에 닿아서 빠진다."""
+    mm = WORK_DPI / 25.4
+    h, w = g.shape
+    ink = (g < 185).astype(np.uint8)                # 쪽 번호는 가늘고 옅게 인쇄되는 일이 많다
+    n, _, st, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    x, y, bw, bh, area = st[1:].T if n > 1 else np.zeros((5, 0), int)
+    # 비뚤게 들어온 종이의 그림자 선은 길쭉한 채로 높이가 생긴다 → 넓거나 납작한 덩어리는 글자가 아니다
+    ok = (bh >= 1.5 * mm) & (bw >= 0.6 * mm) & (bw <= 12 * mm) & (bh >= bw * 0.3) & (area >= 10) & (x > 1) & (y > 1) & (x + bw < w - 1) & (y + bh < h - 1)
+    if not ok.any():
+        return None
+    return np.stack([x + bw / 2, y + bh], 1)[ok]
+
+
 def detect_page(img, dpi, feeder=True):
     """img: BGR 원본. 반환: (모서리 4점 [좌상, 우상, 우하, 좌하] 원본 좌표, 신뢰도 0~1, 윗변을 찾았는지,
     변마다 신뢰도 {L,R,T,B})."""
@@ -185,6 +232,11 @@ def detect_page(img, dpi, feeder=True):
         dirs.append((np.array([vx, vy]), max(conf[k], 1e-3)))
     d = sum(v * c for v, c in dirs)
     d /= np.linalg.norm(d)                       # 아래로 향하는 세로 방향
+    if feeder and min(conf['L'], conf['R']) < 0.5:
+        # 옆선이 하나라도 안 보이면(종이가 스캔 폭을 꽉 채우는 큰 책) 글줄의 기울기를 기준으로 삼는다
+        a = _content_skew(g_all)
+        if a is not None:
+            d = np.array([-np.sin(np.radians(a)), np.cos(np.radians(a))])
     n = np.array([d[1], -d[0]])                  # 오른쪽으로 향하는 가로 방향
     across = (1., 0., 0., 0.)                    # 이미지 0행
 
@@ -265,6 +317,28 @@ def detect_page(img, dpi, feeder=True):
         lines['B'] = (1., 0., 0., float(min(end, h - 1)))   # 옆선이 끝나는 줄 = 종이 아래 끝
         conf['B'] = min(conf['L'], conf['R']) * 0.9
     b = mid('B')
+    if feeder and conf['B'] >= 0.9:
+        # 아랫변 그림자가 스캔 폭 끝까지 이어지면 종이가 그만큼 넓은 것: 옆선이 안 보이는 게 정상이다
+        for k, xs_ in (('L', range(2, int(w * .04), 6)), ('R', range(int(w * .96), w - 8, 6))):
+            if conf[k] < 0.5:
+                seen = []
+                for x in xs_:
+                    y_exp = int(_intersect(lines['B'], (0., 1., x + 3., 0.))[1])
+                    prof = np.median(g_all[:, x:x + 6], 1)
+                    near, below = prof[max(y_exp - 7, 0):y_exp + 8], prof[y_exp + 8:y_exp + 20]
+                    seen.append(len(below) > 0 and len(near) > 0 and np.median(below) - near.min() >= 15)
+                if np.mean(seen) >= 0.6:
+                    lines[k], conf[k] = fallback[k], 0.9
+        x_left, x_right = side_pos('L'), side_pos('R')
+    text = _text_bottoms(g_all) if feeder else None
+    if text is not None:
+        low = float((text @ d).max())         # 비뚤게 들어온 종이도 있으니 종이 방향으로 잰다
+        if low > b + 2 / 25.4 * WORK_DPI:
+            # 찾은 아랫변 밖에 글자(쪽 번호·각주)가 있다 = 그 변은 표의 선이다 → 스캔이 끝나는 줄까지
+            # (쪽 번호 한 줄은 H 계산에 안 잡힐 만큼 적어 H 가 글자보다 위일 수 있다)
+            end_ = float(np.dot((w * .5, H - 1), d))
+            b = min(max(end_, low + 3 / 25.4 * WORK_DPI), low + 25 / 25.4 * WORK_DPI, float(np.dot((w * .5, h - 1), d)))
+            conf['B'] = min(conf['B'], 0.4)
 
     # 인쇄된 내용은 종이 밖에 있을 수 없다. 잡은 영역 밖(2mm 넘게)에 진한 인쇄가 있으면 그 변은 종이 끝이 아니라
     # 인쇄된 테두리·표의 선이다(흰 배경판 위 흰 종이는 진짜 끝이 안 보인다 — 증명서 스캔에서 확인).

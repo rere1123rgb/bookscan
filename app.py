@@ -1093,6 +1093,7 @@ class MainWindow(QMainWindow):
                               ('모서리 조정', '종이 영역을 손으로 맞추기(더블클릭과 같음)', self._edit_corners),
                               ('선택 페이지 재스캔', '고른 페이지를 다시 스캔한 것으로 바꾸기', self._rescan_selected),
                               ('순서 뒤집기', '목록 전체 순서를 거꾸로', self._reverse_order),
+                              ('쪽 번호순 정렬', '읽은 쪽 번호 순서대로 목록 전체를 다시 놓기', lambda: self._sort_by_pno()),
                               ('중복 쪽 정리', '같은 쪽 번호가 여러 장이면 비교해서 하나만 남기기',
                                lambda: self._resolve_duplicates()),
                               ('쪽 번호 입력', '번호가 없거나 못 읽은 페이지에 쪽 번호를 직접 넣기 (고른 페이지가 있으면 그것만)',
@@ -1621,7 +1622,7 @@ class MainWindow(QMainWindow):
 
     def _on_analyzed(self, pid, res):
         self.analyzing.discard(pid)
-        self.analyze_info.pop(pid, None)
+        used_quad = self.analyze_info.pop(pid, (0, None, 0))[1]
         p = self.pages.get(pid)
         if not p:
             return
@@ -1640,14 +1641,26 @@ class MainWindow(QMainWindow):
         P.reconcile_sheets(list(self.pages.values()))
         if 'pno_cands' in res:
             p['pno_cands'], p['pno_rot'] = res['pno_cands'], res['pno_rot']
+            p['pno_quad'] = used_quad or res.get('quad')
         if 'ori' in res:
             p['ori'] = res['ori']
             P.assign_auto_rotation(list(self.pages.values()))  # 다수결이 바뀌면 다른 페이지도 영향
         self.small[pid] = res['small']
+        self._reread_borrowed()
         self._render_thumb(pid)
         self.refresh_timer.start()  # 통일 크기가 바뀌었을 수 있으니 전체를 한 번 다시
         self._schedule_save()
         self._update_status()
+
+    def _reread_borrowed(self):
+        """짝(같은 종이의 다른 면)을 보고 영역이 바로잡힌 페이지는 쪽 번호를 새 영역에서 다시 읽는다.
+        처음엔 아래가 잘린 채로 읽어 본문 속 숫자를 쪽 번호로 알 수 있다."""
+        for pid, p in self.pages.items():
+            q, r = p.get('quad'), p.get('pno_quad')
+            if p.get('from_mate') and q and r and pid not in self.analyzing:
+                if np.abs(np.array(q) - np.array(r)).max() * 25.4 / p.get('dpi', 300) > 2:
+                    p['pno_quad'] = q          # 실패해도 되풀이하지 않게 먼저 적어 둔다
+                    self._analyze(pid, quad=q)
 
     # ---------- 썸네일 / 미리보기 ----------
     def _target(self):
@@ -1715,6 +1728,7 @@ class MainWindow(QMainWindow):
         self._assign_pnos()
         if self.pending_place and not (self.analyzing & set(self.pending_place)) and not self.scanning:
             self._place_pending()
+        self._offer_sort()
         self.gen += 1
         target = self.last_target = self._target()   # 210장마다 다시 계산하지 않게 한 번만
         for pid in self._order():
@@ -2000,6 +2014,41 @@ class MainWindow(QMainWindow):
                                     "나란히 비교해서 하나만 남길까요?\n(나중에 툴바의 '중복 쪽 정리'로도 할 수 있습니다)"
                                     ) == QMessageBox.Yes:
                 self._resolve_duplicates(set(dup))
+
+    def _offer_sort(self):
+        """책을 뒤쪽부터 거꾸로 스캔했으면 쪽 번호 순서로 놓을지 한 번 묻는다."""
+        if self.analyzing or self.scanning or self.pending_place or getattr(self, '_sort_asking', False):
+            return
+        order = self._order()
+        batches = {P.RAW_NAME.match(self.pages[x]['raw']).group(1) for x in order
+                   if P.RAW_NAME.match(self.pages[x].get('raw', ''))}
+        if batches <= getattr(self, '_sort_asked', set()) or not pagenum.is_reversed([self.pages[x] for x in order]):
+            return
+        self._sort_asked, self._sort_asking = batches, True
+        QTimer.singleShot(0, self._ask_sort)
+
+    def _ask_sort(self):
+        try:
+            if QMessageBox.question(self, '쪽 번호순 정렬', '책을 뒤쪽부터 거꾸로 스캔한 것 같습니다.\n'
+                                    '쪽 번호 순서대로 다시 놓을까요?\n\n(Ctrl+Z 로 되돌릴 수 있습니다)') == QMessageBox.Yes:
+                self._sort_by_pno(quiet=True)
+        finally:
+            self._sort_asking = False
+
+    def _sort_by_pno(self, quiet=False):
+        order = self._order()
+        pages = [self.pages[x] for x in order]
+        if not any(p.get('pno') is not None for p in pages):
+            QMessageBox.information(self, '쪽 번호순 정렬', '쪽 번호를 읽은 페이지가 없습니다.')
+            return
+        new = [order[i] for i in pagenum.sort_order(pages)]
+        if new == order:
+            if not quiet:
+                QMessageBox.information(self, '쪽 번호순 정렬', '이미 쪽 번호 순서대로 놓여 있습니다.')
+            return
+        self._checkpoint()
+        self._apply_order(new)
+        self._update_status()
 
     def _fix_selected_order(self):
         """고른 페이지만 쪽 번호에 맞는 자리로 옮긴다. 나머지 페이지는 그대로."""
