@@ -1256,7 +1256,9 @@ class MainWindow(QMainWindow):
         self.cb_dev.setMinimumContentsLength(14)
         self.cb_dev.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.cb_dev.setToolTip('네트워크: 공유기로 연결된 복합기(드라이버 불필요)\n드라이버: USB 등 Windows 드라이버로 연결된 스캐너')
-        btn_find = QPushButton('찾기')
+        self.btn_find = btn_find = QPushButton('찾는 중…')
+        btn_find.setMinimumWidth(btn_find.sizeHint().width())   # 글자가 바뀌어도 칸이 흔들리지 않게
+        btn_find.setText('찾기')
         btn_find.setToolTip('네트워크와 이 PC에 연결된 스캐너를 다시 찾습니다')
         btn_find.clicked.connect(lambda: self._find_scanner(True))
         row = QHBoxLayout()
@@ -2367,16 +2369,21 @@ class MainWindow(QMainWindow):
 
     def _find_scanner(self, interactive=False):
         if interactive:
+            self.btn_find.setEnabled(False)      # 누른 자리에서 바로 보이게(상태줄 글씨만으로는 눈에 안 띈다)
+            self.btn_find.setText('찾는 중…')
             self.status.setText('스캐너를 찾는 중… (몇 초 걸립니다)')
         cur, uuid, name = (self.opt.get(k) or '' for k in ('escl_url', 'device_uuid', 'device_name'))
 
         def run():
+            gone = False
             try:
                 found = scanner.discover()
                 escl = [dict(dev=d['url'], name=d['name'], kind='escl', uuid=d['uuid']) for d in found]
                 if cur.startswith('http') and scanner.probe(cur, uuid) != 'ok':
                     if hit := scanner.match_moved(found, uuid, name):
                         self.bus.scanner_moved.emit(cur, hit)
+                    else:
+                        gone = True
             except Exception:
                 traceback.print_exc()
                 escl = []
@@ -2386,7 +2393,7 @@ class MainWindow(QMainWindow):
                 if escl and '\\ESCL\\' in d['id'].upper():
                     continue
                 wia.append(dict(dev='win:' + d['id'], name=d['name'], kind='wia'))
-            self.bus.devices.emit(dict(list=escl + wia, interactive=interactive))
+            self.bus.devices.emit(dict(list=escl + wia, interactive=interactive, gone=cur if gone else ''))
         threading.Thread(target=run, daemon=True).start()
 
     def _on_scanner_moved(self, old, d):
@@ -2400,7 +2407,10 @@ class MainWindow(QMainWindow):
 
     def _on_devices(self, res):
         self.devices = res['list']
-        if not self.opt.get('escl_url') and self.devices:
+        cur = self.opt.get('escl_url')
+        # 전에 쓰던 스캐너가 응답하지 않는데 [찾기]로 딱 한 대를 찾았으면 그것을 고른다
+        replace = res['interactive'] and cur and res.get('gone') == cur and len(self.devices) == 1
+        if self.devices and (not cur or replace):
             self.opt.update(escl_url=self.devices[0]['dev'], device_name=self.devices[0]['name'],
                             device_uuid=self.devices[0].get('uuid') or '')
             self._ask_caps()
@@ -2408,8 +2418,12 @@ class MainWindow(QMainWindow):
         self._ui_to_opt()
         if not res['interactive']:
             return
+        self.btn_find.setEnabled(True)
+        self.btn_find.setText('찾았음' if self.devices else '찾기')
         if self.devices:
-            self.status.setText(f'스캐너 {len(self.devices)}대를 찾았습니다. 목록에서 고르세요.')
+            QTimer.singleShot(2500, lambda: self.btn_find.isEnabled() and self.btn_find.setText('찾기'))
+            self.status.setText(f'스캐너를 찾았습니다: {self.devices[0]["name"]}' if len(self.devices) == 1 else
+                                f'스캐너 {len(self.devices)}대를 찾았습니다. 목록에서 고르세요.')
         else:
             self._update_status()
             QMessageBox.information(
