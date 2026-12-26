@@ -16,7 +16,7 @@ import img2pdf
 import numpy as np
 import pypdf
 from PySide6.QtCore import QItemSelectionModel, QObject, QPointF, QSettings, QSize, QStandardPaths, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QDrag, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QAction, QColor, QCursor, QDrag, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QProgressBar as _QPB,
                                QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
@@ -42,7 +42,7 @@ WORK_DIRNAME = '_스캔작업'
 IMAGE_EXT = ('.jpg', '.jpeg', '.png', '.bmp', '.tif', '.tiff')
 
 DEFAULT_OPT = dict(
-    escl_url=scanner.DEFAULT_URL, device_name='', source='Feeder', duplex=True, dpi=300, auto_place=True, pno_band=None,
+    escl_url=scanner.DEFAULT_URL, device_name='', device_uuid='', source='Feeder', duplex=True, dpi=300, auto_place=True, pno_band=None,
     crop=True, edge_mm=0.5, edge_per_page=True, sharpen=1, uniform=True, uniform_mode='pad', spine='auto', margin_mm=0.0,
     auto_orient=True, rot_front=0, rot_back=0,
     skip_blank=True, blank_threshold=0.1,
@@ -151,6 +151,7 @@ class Bus(QObject):
     notice = Signal(str)                 # 스캔 중 알림(양면 → 단면 등)
     rescan_done = Signal(object)
     analyze_failed = Signal(str, str)    # page id, 오류 설명
+    scanner_moved = Signal(str, object)  # (예전 주소, 새 주소의 스캐너)
     update_checked = Signal(object)      # (결과 종류, 판 정보, 누가 불렀나)
     update_progress = Signal(float)      # 받기 진행률 0~1
     update_downloaded = Signal(object)   # {'app':…, 'runtime':…} 또는 {'error': 글}
@@ -784,7 +785,7 @@ class UpdateDialog(QDialog):
         self.title.setStyleSheet('font-size: 17px; font-weight: bold;')
         self.body = QLabel()
         self.body.setWordWrap(True)
-        self.hint = QLabel('[지금 업데이트]를 누르면 프로그램을 닫고 새 판으로 바꾼 뒤 다시 켭니다. '
+        self.hint = QLabel('[지금 업데이트]를 누르면 프로그램을 닫고 새 버전으로 바꾼 뒤 다시 켭니다. '
                            '확인 창이 뜨면 [예]를 눌러 주세요. 작업 내용은 저장해 둡니다.')
         self.hint.setWordWrap(True)
         self.hint.setStyleSheet('color: gray;')
@@ -804,7 +805,7 @@ class UpdateDialog(QDialog):
         for n in (self.note_popup, self.note_auto, self.note_nocheck):
             n.setStyleSheet('color: gray; margin-left: 24px;')
             n.setWordWrap(True)
-        self.note_auto.setText('새 판이 있으면 묻지 않고 켤 때 바로 업데이트합니다')
+        self.note_auto.setText('새 버전이 있으면 묻지 않고 켤 때 바로 업데이트합니다')
         self.note_nocheck.setText('켤 때 확인하지 않습니다. 아래 [업데이트] 버튼을 누를 때만 확인합니다')
         self.chk_popup.setChecked(win._setting('noPopup'))
         self.chk_auto.setChecked(win._setting('auto'))
@@ -850,16 +851,16 @@ class UpdateDialog(QDialog):
         m = w.update_manifest
         available = w.update_kind == 'available' and m is not None
         if w.update_checking:
-            title, body = '새 판을 확인하는 중입니다', ''
+            title, body = '새 버전을 확인하는 중입니다', ''
         elif available:
-            title, body = ('새 판으로 업데이트합니다' if self.auto else '새 판이 있습니다'), f'{m.date}  ·  {m.note}'
+            title, body = ('새 버전으로 업데이트합니다' if self.auto else '새 버전이 있습니다'), f'{m.date}  ·  {m.note}'
         elif w.update_kind == 'failed':
-            title, body = '새 판을 확인하지 못했습니다', '인터넷 연결을 확인한 뒤 [다시 확인]을 눌러 주세요.' + (
+            title, body = '새 버전을 확인하지 못했습니다', '인터넷 연결을 확인한 뒤 [다시 확인]을 눌러 주세요.' + (
                 f'\n(이유: {w.upd.last_error})' if w.upd.last_error else '')
         elif w.update_kind == 'disabled':
-            title, body = '업데이트를 확인할 수 없는 판입니다', ''
+            title, body = '업데이트를 확인할 수 없는 버전입니다', ''
         else:
-            title, body = '지금이 최신판입니다', f'판 {U.build_label()}'
+            title, body = '지금이 최신 버전입니다', U.build_label()
         self.title.setText(title)
         self.body.setText(body)
         self.body.setVisible(bool(body))
@@ -898,7 +899,7 @@ class UpdateDialog(QDialog):
             return
         self.downloading, self.cancel, self.error = True, False, ''
         self.prog.setValue(0)
-        self.prog_text.setText('새 판을 받는 중…')
+        self.prog_text.setText('새 버전을 받는 중…')
         self.refresh()
         upd = w.upd
 
@@ -925,7 +926,7 @@ class UpdateDialog(QDialog):
     def _on_progress(self, f):
         if self.downloading:
             self.prog.setValue(int(f * 1000))
-            self.prog_text.setText(f'새 판을 받는 중… {f * 100:.0f}%')
+            self.prog_text.setText(f'새 버전을 받는 중… {f * 100:.0f}%')
 
     def _on_downloaded(self, res):
         if not self.downloading:
@@ -942,7 +943,7 @@ class UpdateDialog(QDialog):
             self.error = reason
             self.refresh()
             return
-        self.prog_text.setText('프로그램을 닫고 새 판으로 바꾼 뒤 다시 켭니다…')
+        self.prog_text.setText('프로그램을 닫고 새 버전으로 바꾼 뒤 다시 켭니다…')
         self.btn_stop.setVisible(False)
         try:
             w.upd.start_install(res['app'], res['runtime'], res['manifest'])   # 받은 묶음과 같은 판정보(받는 중 다시 확인돼도)
@@ -1051,6 +1052,7 @@ class MainWindow(QMainWindow):
         self.bus.export_done.connect(self._on_export_done)
         self.bus.caps.connect(self._on_caps)
         self.bus.devices.connect(self._on_devices)
+        self.bus.scanner_moved.connect(self._on_scanner_moved)
         self.bus.notice.connect(lambda m: self.status.setText(m))
         self.bus.rescan_done.connect(self._on_rescan_done)
         self.bus.analyze_failed.connect(self._on_analyze_failed)
@@ -1181,20 +1183,48 @@ class MainWindow(QMainWindow):
         self.bar.hide()
         self.statusBar().addWidget(self.status, 1)
         self.statusBar().addPermanentWidget(self.bar)
-        self.lb_build = QLabel(f'판 {U.build_label()}')
+        self.lb_build = QLabel(f'버전 {U.build_label()}')
         self.lb_build.setStyleSheet('color: gray;')
         self.btn_update = QPushButton('업데이트')
-        self.btn_update.setToolTip('새 판 확인')
+        self.btn_update.setToolTip('새 버전 확인')
         self.btn_update.clicked.connect(self._update_button)
         self.statusBar().addPermanentWidget(self.lb_build)
         self.statusBar().addPermanentWidget(self.btn_update)
         self.lb_build.setVisible(self.upd.enabled)
         self.btn_update.setVisible(self.upd.enabled)
         self._style_update_button()
-        # 기본 창 크기: 화면 작업 영역에 맞춰(오른쪽 옵션 칸에 스크롤이 생기지 않을 높이)
-        avail = QApplication.primaryScreen().availableGeometry()
+        # 기본 창 크기: 마우스가 있는 모니터의 작업 영역에 맞춰(오른쪽 옵션 칸에 스크롤이 생기지 않을 높이)
+        scr = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+        avail = scr.availableGeometry()
         self.resize(min(1600, int(avail.width() * 0.92)), int(avail.height() * 0.94))
         self.move(avail.center() - self.rect().center())
+        # 해상도·배율이 바뀌거나 모니터가 빠져도 창이 화면 안에 남도록
+        app = QApplication.instance()
+        for s in app.screens():
+            s.availableGeometryChanged.connect(self._keep_on_screen_later)
+        app.screenAdded.connect(lambda s: s.availableGeometryChanged.connect(self._keep_on_screen_later))
+        app.screenRemoved.connect(self._keep_on_screen_later)
+
+    def _keep_on_screen_later(self, *_):
+        QTimer.singleShot(300, self._keep_on_screen)  # 화면 변경이 끝난 뒤 위치 확인
+
+    def _keep_on_screen(self):
+        if self.isMaximized() or self.isFullScreen() or self.isMinimized():
+            return
+        scr = self.screen() or QApplication.primaryScreen()
+        avail = scr.availableGeometry()
+        fr = self.frameGeometry()
+        if avail.contains(fr):
+            return
+        extra_w, extra_h = fr.width() - self.width(), fr.height() - self.height()  # 제목줄·테두리
+        w = min(self.width(), avail.width() - extra_w)
+        h = min(self.height(), avail.height() - extra_h)
+        self.resize(max(w, self.minimumWidth()), max(h, self.minimumHeight()))
+        fr = self.frameGeometry()
+        # 최소 크기 때문에 화면보다 클 땐 왼쪽 위(제목줄)가 보이도록
+        x = max(avail.x(), min(fr.x(), avail.right() - fr.width() + 1))
+        y = max(avail.y(), min(fr.y(), avail.bottom() - fr.height() + 1))
+        self.move(x, y)
 
     def _icon_size(self):
         return QSize(int(THUMB_H * 0.75), THUMB_H)
@@ -1384,6 +1414,8 @@ class MainWindow(QMainWindow):
 
     def _ui_to_opt(self, *_):
         old = dict(self.opt)
+        if self._cur_dev() != (old.get('escl_url') or ''):
+            self.opt['device_uuid'] = self._dev_uuid(self._cur_dev())
         self.opt.update(
             escl_url=self._cur_dev(), device_name=self._cur_dev_name(), source=self.cb_source.currentData(), duplex=self.chk_duplex.isChecked(), auto_place=self.chk_place.isChecked(),
             dpi=self.cb_dpi.currentData(), crop=self.chk_crop.isChecked(), uniform=self.chk_uniform.isChecked(),
@@ -2280,6 +2312,9 @@ class MainWindow(QMainWindow):
         dev = self._cur_dev()
         return next((d['name'] for d in self.devices if d['dev'] == dev), self.opt.get('device_name') or '')
 
+    def _dev_uuid(self, dev):
+        return next((d.get('uuid') or '' for d in self.devices if d['dev'] == dev), '')
+
     def _fill_devices(self):
         cur = self.opt.get('escl_url') or ''
         items = [(d['dev'], f"{d['name']}  ({'네트워크' if d['kind'] == 'escl' else '드라이버'})") for d in self.devices]
@@ -2314,12 +2349,13 @@ class MainWindow(QMainWindow):
                 text = text.rstrip('/')
                 if text.count('/') < 3:
                     text += '/eSCL'
-                self.opt.update(escl_url=text, device_name=text)
+                self.opt.update(escl_url=text, device_name=text, device_uuid='')
             self._fill_devices()
         elif dev == '__none__':
             self._find_scanner(True)
             return
         self._ui_to_opt()
+        self.opt['device_uuid'] = self._dev_uuid(self.opt['escl_url']) or self.opt['device_uuid']   # 직접 고른 스캐너가 기준
         self._ask_caps()
 
     def _startup_scanner(self):
@@ -2332,10 +2368,15 @@ class MainWindow(QMainWindow):
     def _find_scanner(self, interactive=False):
         if interactive:
             self.status.setText('스캐너를 찾는 중… (몇 초 걸립니다)')
+        cur, uuid, name = (self.opt.get(k) or '' for k in ('escl_url', 'device_uuid', 'device_name'))
 
         def run():
             try:
-                escl = [dict(dev=d['url'], name=d['name'], kind='escl') for d in scanner.discover()]
+                found = scanner.discover()
+                escl = [dict(dev=d['url'], name=d['name'], kind='escl', uuid=d['uuid']) for d in found]
+                if cur.startswith('http') and scanner.probe(cur, uuid) != 'ok':
+                    if hit := scanner.match_moved(found, uuid, name):
+                        self.bus.scanner_moved.emit(cur, hit)
             except Exception:
                 traceback.print_exc()
                 escl = []
@@ -2348,10 +2389,20 @@ class MainWindow(QMainWindow):
             self.bus.devices.emit(dict(list=escl + wia, interactive=interactive))
         threading.Thread(target=run, daemon=True).start()
 
+    def _on_scanner_moved(self, old, d):
+        """공유기가 복합기 주소를 바꿨다(전원을 껐다 켜면 흔함): 같은 복합기의 새 주소로 바꿔 둔다."""
+        if self.opt.get('escl_url') != old or d['url'] == old:
+            return   # 그사이 다른 스캐너를 골랐다
+        self.opt.update(escl_url=d['url'], device_name=d['name'], device_uuid=d['uuid'] or self.opt.get('device_uuid', ''))
+        self._fill_devices()
+        self._ask_caps()
+        self._schedule_save()
+
     def _on_devices(self, res):
         self.devices = res['list']
         if not self.opt.get('escl_url') and self.devices:
-            self.opt.update(escl_url=self.devices[0]['dev'], device_name=self.devices[0]['name'])
+            self.opt.update(escl_url=self.devices[0]['dev'], device_name=self.devices[0]['name'],
+                            device_uuid=self.devices[0].get('uuid') or '')
             self._ask_caps()
         self._fill_devices()
         self._ui_to_opt()
@@ -2394,6 +2445,11 @@ class MainWindow(QMainWindow):
     def _on_caps(self, caps):
         if not caps or caps.pop('_dev', None) != self.opt.get('escl_url'):
             return   # 그사이 다른 스캐너를 골랐다
+        if caps.get('uuid') and not self.opt.get('device_uuid'):
+            self.opt['device_uuid'] = caps['uuid']      # 다음에 주소가 바뀌어도 알아보도록
+        if caps.get('model') and self.opt.get('device_name', '').startswith('http'):
+            self.opt['device_name'] = caps['model']     # 주소를 직접 입력한 스캐너
+            self._fill_devices()
         self.scan_caps = {'Feeder': caps.get('Feeder') or [], 'Platen': caps.get('Platen') or [],
                           'duplex': caps.get('duplex', True)}
         src = self.cb_source.currentData()
@@ -2416,6 +2472,12 @@ class MainWindow(QMainWindow):
         if dev.startswith('win:'):
             return win_scan.scan(dev[4:], on_page, duplex=duplex, dpi=dpi, should_stop=lambda: self.stop_scan,
                                  source=source, notice=notice)
+        uuid, name = self.opt.get('device_uuid') or '', self.opt.get('device_name') or ''
+        if scanner.probe(dev, uuid) != 'ok':    # 켜 둔 사이 주소가 바뀌었을 수 있다 → 새 주소를 찾아 이어서 스캔
+            self.bus.progress.emit(0, 0, '스캐너를 다시 찾는 중…')
+            if hit := scanner.match_moved(scanner.discover(), uuid, name):
+                self.bus.scanner_moved.emit(dev, hit)
+                dev = hit['url']
         return scanner.scan(dev, on_page, duplex=duplex, dpi=dpi, should_stop=lambda: self.stop_scan,
                             source=source, notice=notice)
 
@@ -2933,7 +2995,7 @@ class MainWindow(QMainWindow):
     def _style_update_button(self):
         on = self.update_kind == 'available'
         self.btn_update.setText('업데이트 있음' if on else '업데이트')
-        self.btn_update.setToolTip('새 판이 있습니다' if on else '새 판 확인')
+        self.btn_update.setToolTip('새 버전이 있습니다' if on else '새 버전 확인')
         self.btn_update.setStyleSheet('QPushButton { background: #FFD54F; color: #5D4300; font-weight: bold; }'
                                       if on else '')
 
@@ -2942,7 +3004,7 @@ class MainWindow(QMainWindow):
         note = self.update_launch_note
         if note:
             QTimer.singleShot(800, lambda: QMessageBox.information(
-                self, '업데이트', f'새 판으로 업데이트했습니다. (판 {U.build_label()})') if note == 'updated' else
+                self, '업데이트', f'새 버전으로 업데이트했습니다. ({U.build_label()})') if note == 'updated' else
                 QMessageBox.warning(self, '업데이트', '업데이트하지 못했습니다. 다음에 켤 때 다시 확인합니다.'))
         if self.upd.enabled and not self._setting('noCheck'):
             QTimer.singleShot(4000, lambda: self.check_update('startup'))
@@ -2967,7 +3029,7 @@ class MainWindow(QMainWindow):
         if m is not None:
             self.update_manifest = m
         if kind == 'available':
-            self.upd.note(f'새 판 있음: {m.version} (지금 {self.upd.build})')
+            self.upd.note(f'새 버전 있음: {m.version} (지금 {self.upd.build})')
         self._style_update_button()
         if self.update_dialog:
             self.update_dialog.refresh()

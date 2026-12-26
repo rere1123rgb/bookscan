@@ -6,6 +6,7 @@
 """
 import http.client
 import re
+import select
 import socket
 import ssl
 import struct
@@ -13,6 +14,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 DEFAULT_URL = ''  # 비어 있으면 찾은 스캐너를 쓴다
 
@@ -177,52 +179,118 @@ def _mdns_collect(recs):
             continue
         seen.add((ip, scheme))
         res.append(dict(url=f'{scheme}://{ip}:{port}/{rs}', name=t.get('ty') or inst.split('._uscan')[0],
-                        kind='escl', ip=ip))
+                        kind='escl', ip=ip, uuid=t.get('uuid', '')))
     # 같은 기기가 http 와 https 둘 다 광고하면 http 하나만
     http_ips = {r['ip'] for r in res if r['url'].startswith('http:')}
     return [r for r in res if r['url'].startswith('http:') or r['ip'] not in http_ips]
 
 
-def _mdns_escl(timeout=2.5):
-    """같은 네트워크에서 eSCL 스캐너 광고(_uscan/_uscans)를 찾는다."""
-    q = _mdns_query()
-    recs = []
+def _local_ips():
+    """이 PC 의 IPv4 주소 전부(유선·무선·VPN…)."""
     try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
-        sock.settimeout(0.3)
-        sock.bind(('', 0))
+        ips = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    except OSError:
+        ips = set()
+    return sorted(ip for ip in ips if not ip.startswith('127.'))
+
+
+def _mdns_escl(timeout=2.5):
+    """같은 네트워크에서 eSCL 스캐너 광고(_uscan/_uscans)를 찾는다.
+    연결마다 소켓을 따로 열어 모두에 묻는다: 소켓 하나로 보내면 Windows 가 고른 한 곳으로만 나가서,
+    VPN 이 켜져 있으면 질문이 VPN 으로만 가고 공유기 쪽 복합기는 못 찾는다."""
+    q = _mdns_query()
+    recs, socks = [], []
+    for ip in _local_ips() or ['']:
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+            if ip:
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
+            sock.bind((ip, 0))
+            sock.setblocking(False)
+            socks.append(sock)
+        except OSError:
+            if sock:
+                sock.close()
+    try:
         start = time.time()
         sent = 0
-        while time.time() - start < timeout:
+        while socks and time.time() - start < timeout:
             if sent < 3 and time.time() - start >= sent * 0.7:
-                sock.sendto(q, ('224.0.0.251', 5353))
+                for s in socks:
+                    try:
+                        s.sendto(q, ('224.0.0.251', 5353))
+                    except OSError:
+                        pass    # 끊겨 있는 연결
                 sent += 1
-            try:
-                data, addr = sock.recvfrom(9000)
-            except socket.timeout:
-                continue
-            try:
-                recs += [(n, t, v, addr[0]) for n, t, v in _parse_mdns(data)]
-            except Exception:
-                continue
-        sock.close()
+            for s in select.select(socks, [], [], 0.2)[0]:
+                try:
+                    data, addr = s.recvfrom(9000)
+                    recs += [(n, t, v, addr[0]) for n, t, v in _parse_mdns(data)]
+                except Exception:
+                    continue
     except OSError:
-        return []
+        pass
+    finally:
+        for s in socks:
+            s.close()
     return _mdns_collect(recs)
 
 
 def discover(timeout=2.5):
-    """찾을 수 있는 eSCL 스캐너 전부: [{'url','name','kind':'escl'}]. Windows 등록 + 네트워크 광고."""
+    """찾을 수 있는 eSCL 스캐너 전부: [{'url','name','kind':'escl','uuid'}]. Windows 등록 + 네트워크 광고.
+    네트워크 광고가 먼저다: Windows 에 등록된 주소는 복합기 주소가 바뀌기 전 것일 수 있다."""
+    with ThreadPoolExecutor(2) as ex:
+        win, net = ex.submit(_windows_escl), ex.submit(_mdns_escl, timeout)
+        found = net.result() + win.result()
     out, seen = [], set()
-    for d in _windows_escl() + _mdns_escl(timeout):
-        host = re.sub(r'^https?://([^/:]+).*$', r'\1', d['url']).lower()
-        name = re.sub(r'\W+', '', d['name']).lower()
-        if host in seen or (name and name in seen):
+    for d in found:
+        host, uid = _host(d['url']), _norm_uuid(d.get('uuid'))
+        keys = {host, uid} - {''}
+        if keys & seen or (d not in net.result() and any(_same_name(d['name'], o['name']) for o in out)):
             continue
-        seen.update({host, name} - {''})
-        out.append(dict(url=d['url'], name=d['name'], kind='escl'))
+        seen |= keys
+        out.append(dict(url=d['url'], name=d['name'], kind='escl', uuid=uid))
     return out
+
+
+# ---------- 주소가 바뀐 스캐너 따라가기 ----------
+def _host(url):
+    return re.sub(r'^https?://([^/:]+).*$', r'\1', url).lower()
+
+
+def _norm_uuid(u):
+    return (u or '').lower().replace('urn:uuid:', '').strip('{} ')
+
+
+def _same_name(a, b):
+    a, b = (re.sub(r'\W+', '', x or '').lower() for x in (a, b))
+    return min(len(a), len(b)) >= 4 and (a in b or b in a)
+
+
+def probe(base, uuid=''):
+    """'ok' 그 스캐너가 맞음 / 'other' 다른 스캐너가 그 주소를 쓰고 있음 / 'gone' 응답 없음."""
+    try:
+        xml = _get(base.rstrip('/') + '/ScannerCapabilities', 4)
+    except urllib.error.HTTPError as e:
+        return 'gone' if e.code == 404 else 'ok'     # 바쁨(503) 등은 있는 것
+    except Exception:
+        return 'gone'
+    if 'ScannerCapabilities' not in xml:
+        return 'gone'
+    now = _caps_uuid(xml)
+    return 'other' if uuid and now and _norm_uuid(uuid) != now else 'ok'
+
+
+def match_moved(found, uuid, name):
+    """찾은 목록에서 예전에 쓰던 그 스캐너. 기기 고유번호로 확인하고, 고유번호를 모르면 이름이 같은 것이
+    딱 하나일 때만 고른다(같은 기종이 여러 대인 사무실에서 남의 복합기를 고르지 않도록)."""
+    uuid = _norm_uuid(uuid)
+    if uuid and (hit := next((d for d in found if d.get('uuid') == uuid), None)):
+        return hit
+    same = [d for d in found if _same_name(d['name'], name) and not (uuid and d.get('uuid'))]
+    return same[0] if len(same) == 1 else None
 
 
 # ---------- 상태·기능 ----------
@@ -241,6 +309,11 @@ def _resolutions(block):
         lo, hi = int(rng.group(1)), int(rng.group(2))
         vals |= {v for v in (600, 400, 300, 200, 150, 100, 75) if lo <= v <= hi}
     return sorted(vals, reverse=True)
+
+
+def _caps_uuid(xml):
+    m = re.search(r'<scan:UUID>([^<]+)</scan:UUID>', xml)
+    return _norm_uuid(m.group(1)) if m else ''
 
 
 def capabilities(base):
@@ -266,6 +339,7 @@ def capabilities(base):
     mm = re.search(r'<pwg:MakeAndModel>([^<]+)</pwg:MakeAndModel>', xml)
     if mm:
         out['model'] = mm.group(1).strip()
+    out['uuid'] = _caps_uuid(xml)
     return out
 
 

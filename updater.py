@@ -199,7 +199,7 @@ class Updater:
                 text = r.read(1 << 20).decode('utf-8', 'replace')
             m = Manifest.parse(text)
             if m is None:
-                raise UpdateError('판 정보가 올바르지 않습니다')
+                raise UpdateError('버전 정보가 올바르지 않습니다')
         except Exception as e:
             self.last_error = ('인증서를 확인하지 못했습니다' if self._is_cert_error(e) else str(getattr(e, 'reason', e)))[:200]
             self.note(f'확인 실패: {type(e).__name__}: {e}')
