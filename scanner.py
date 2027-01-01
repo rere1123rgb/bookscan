@@ -41,15 +41,15 @@ JOB_XML = '''<?xml version="1.0" encoding="UTF-8"?>
   {duplex}
 </scan:ScanSettings>'''
 
-REJECTED_HELP = ('복합기가 스캔 요청을 거부했습니다.\n'
-                 '1) 복합기 화면에 멈춘 작업(\'스캔 중\')이 있으면 취소하세요.\n'
+REJECTED_HELP = ('스캐너가 스캔 요청을 거부했습니다.\n'
+                 '1) 스캐너 화면에 멈춘 작업(\'스캔 중\')이 있으면 취소하세요.\n'
                  '2) 그래도 안 되면 Windows 스캔 앱으로 한 장 스캔한 뒤 다시 시도하세요.\n'
-                 '3) 계속 안 되면 복합기 전원을 껐다 켜세요.')
-BUSY_HELP = '복합기가 다른 작업 중입니다. 복합기 화면의 작업이 끝나면 다시 시도하세요.'
-UNREACHABLE_HELP = ('복합기에 연결할 수 없습니다.\n'
-                    '· 복합기가 켜져 있고 절전 모드가 아닌지 확인하세요(화면을 한 번 눌러 깨우기).\n'
+                 '3) 계속 안 되면 스캐너 전원을 껐다 켜세요.')
+BUSY_HELP = '스캐너가 다른 작업 중입니다. 스캐너 화면의 작업이 끝나면 다시 시도하세요.'
+UNREACHABLE_HELP = ('스캐너에 연결할 수 없습니다.\n'
+                    '· 스캐너가 켜져 있고 절전 모드가 아닌지 확인하세요(화면을 한 번 눌러 깨우기).\n'
                     '· 이 PC와 같은 공유기(와이파이)에 연결돼 있는지 확인하세요.\n'
-                    '· 오른쪽 [스캔]의 [찾기]로 복합기를 다시 고르세요.')
+                    '· 오른쪽 [스캔]의 [찾기]로 스캐너를 다시 선택하세요.')
 
 
 class ScanError(Exception):
@@ -355,10 +355,10 @@ def _job_error(code):
     if code >= 500:
         return ScanError(REJECTED_HELP)
     if code == 409:
-        return ScanError('복합기가 지금 요청을 받지 못했습니다. 다른 작업이 끝났는지 확인하고, '
+        return ScanError('스캐너가 지금 요청을 받지 못했습니다. 다른 작업이 끝났는지 확인하고, '
                          '계속되면 해상도를 낮추거나 양면을 끄고 다시 시도하세요.\n(HTTP 409)')
     if code == 400:
-        return ScanError('복합기가 이 스캔 설정을 받지 않았습니다. 해상도를 낮추거나 양면을 끄고 다시 시도하세요.'
+        return ScanError('스캐너가 이 스캔 설정을 받지 않았습니다. 해상도를 낮추거나 양면을 끄고 다시 시도하세요.'
                          '\n(HTTP 400)')
     return ScanError(f'스캔 요청이 실패했습니다(HTTP {code}).')
 
@@ -377,7 +377,7 @@ def scan(base, on_page, duplex=True, dpi=300, should_stop=lambda: False, source=
     except Exception:
         caps = {}
     if source == 'Feeder' and 'Platen' in caps and 'Feeder' not in caps:
-        raise ScanError('이 복합기에는 자동 급지 장치(피더)가 없습니다. 스캔 방식을 "평판"으로 바꾸세요.')
+        raise ScanError('이 스캐너에는 자동 급지 장치(피더)가 없습니다. 스캔 방식을 "평판"으로 바꾸세요.')
     if source == 'Feeder' and adf == 'ScannerAdfEmpty':
         raise ScanError('피더에 종이가 없습니다. 종이를 넣고 다시 시도하세요.')
     if caps.get(source) and dpi not in caps[source]:
@@ -386,7 +386,7 @@ def scan(base, on_page, duplex=True, dpi=300, should_stop=lambda: False, source=
     if dup and caps.get('duplex') is False:
         dup = False
         if notice:
-            notice('이 복합기는 양면 스캔을 지원하지 않아 한 면씩 스캔합니다.')
+            notice('이 스캐너는 양면 스캔을 지원하지 않아 한 면씩 스캔합니다.')
     mw, mh = caps.get('size', {}).get(source, A4)
     width, height = min(A4[0], mw), min(A4[1], mh)
 
@@ -402,7 +402,7 @@ def scan(base, on_page, duplex=True, dpi=300, should_stop=lambda: False, source=
                 raise _job_error(e.code)
             dup = False                      # 양면 요청을 거절 → 단면으로 다시
             if notice:
-                notice('복합기가 양면 요청을 받지 않아 한 면씩 스캔합니다.')
+                notice('스캐너가 양면 요청을 받지 않아 한 면씩 스캔합니다.')
             try:
                 resp = _post_job(base, body(False))
             except urllib.error.HTTPError as e2:
@@ -432,7 +432,7 @@ def scan(base, on_page, duplex=True, dpi=300, should_stop=lambda: False, source=
                 continue
             if e.code == 404:  # 더 받을 페이지 없음 = 정상 종료
                 break
-            raise ScanError(f'스캔 중 오류가 났습니다(HTTP {e.code}). 복합기 화면에 종이 걸림 등이 있는지 확인하세요.')
+            raise ScanError(f'스캔 중 오류가 났습니다(HTTP {e.code}). 스캐너 화면에 종이 걸림 등이 있는지 확인하세요.')
         except (urllib.error.URLError, OSError, http.client.HTTPException):
             raise ScanError(_LOST.format(n=n))
         try:
@@ -463,7 +463,7 @@ def _job_problem(base, job):
     adf = re.search(r'<scan:AdfState>(\w+)</scan:AdfState>', xml)
     adf = adf.group(1) if adf else ''
     if 'Jam' in adf:
-        return '피더에 종이가 걸렸습니다. 복합기 피더 덮개를 열어 걸린 종이를 빼낸 뒤 다시 시도하세요.'
+        return '피더에 종이가 걸렸습니다. 피더 덮개를 열어 걸린 종이를 빼낸 뒤 다시 시도하세요.'
     if 'Mispick' in adf or 'MultipickDetected' in adf:
         return '종이가 제대로 들어가지 않았습니다(여러 장이 함께 들어갔거나 집히지 않음). 종이를 가지런히 다시 넣으세요.'
     if 'HatchOpen' in adf or 'CoverOpen' in adf:
@@ -474,10 +474,10 @@ def _job_problem(base, job):
         if uri and uri.group(1).rstrip('/') == path:
             state = re.search(r'<pwg:JobState>(\w+)</pwg:JobState>', info)
             if state and state.group(1) in ('Canceled', 'Aborted'):
-                return ('복합기가 스캔을 중간에 멈췄습니다(종이 걸림이나 복합기 화면의 취소 등). '
-                        '복합기 화면과 피더를 확인한 뒤 다시 시도하세요.')
+                return ('스캐너가 스캔을 중간에 멈췄습니다(종이 걸림이나 스캐너 화면의 취소 등). '
+                        '스캐너 화면과 피더를 확인한 뒤 다시 시도하세요.')
     return None
 
 
-_LOST = ('스캔 중 복합기와 연결이 끊겼습니다. 지금까지 {n}면을 받았습니다.\n'
-         '복합기 상태를 확인한 뒤, 남은 종이만 다시 넣고 스캔하세요.')
+_LOST = ('스캔 중 스캐너와 연결이 끊겼습니다. 지금까지 {n}면을 받았습니다.\n'
+         '스캐너 상태를 확인한 뒤, 남은 종이만 다시 넣고 스캔하세요.')

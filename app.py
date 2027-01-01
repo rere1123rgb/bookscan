@@ -105,7 +105,7 @@ def _missing_text(a, b, n):
     """빠진 쪽 표시: p.47 / p.47~p.48 / (사이에 번호 없는 쪽이 끼어 있으면) p.45~p.50 사이 2쪽."""
     if n == b - a - 1:
         return f'p.{a + 1}' if n == 1 else f'p.{a + 1}~p.{b - 1}'
-    return f'p.{a}~p.{b} 사이 {n}쪽'
+    return f'p.{a}~p.{b} 사이 {n}페이지'
 
 
 def _batch_stamp():
@@ -392,14 +392,14 @@ class PnoDialog(QDialog):
         self.spin.setStyleSheet('font-size: 22px;')
         self.spin.setMinimumHeight(44)
         self.chk_front = QCheckBox('표지 (0쪽)')
-        self.chk_back = QCheckBox('뒷표지 (마지막 쪽, 자동)')
+        self.chk_back = QCheckBox('뒷표지 (마지막 페이지, 자동)')
         self.chk_front.toggled.connect(lambda on: self._cover('front', on))
         self.chk_back.toggled.connect(lambda on: self._cover('back', on))
-        btn_ok = QPushButton('이 번호로 (Enter)')
+        btn_ok = QPushButton('적용 (Enter)')
         btn_ok.setDefault(True)
-        btn_none = QPushButton('번호 없는 쪽 (면지 등)')
+        btn_none = QPushButton('번호 없는 페이지 (면지 등)')
         btn_skip = QPushButton('건너뛰기')
-        btn_done = QPushButton('끝내기')
+        btn_done = QPushButton('닫기')
         btn_ok.clicked.connect(self._ok)
         btn_none.clicked.connect(self._none)
         btn_skip.clicked.connect(self._next)
@@ -442,7 +442,7 @@ class PnoDialog(QDialog):
         self.img.set_image(pm)
         self.head.setText(f'{self.i + 1} / {len(self.pids)}')
         now = {'front': '표지', 'back': '뒷표지'}.get(cover) or (f'p.{current}' if current is not None else '없음(못 읽음)')
-        self.around.setText(around + f'\n지금 번호: {now}')
+        self.around.setText(around + f'\n현재 번호: {now}')
         for chk, kind in ((self.chk_front, 'front'), (self.chk_back, 'back')):
             chk.blockSignals(True)
             chk.setChecked(cover == kind)
@@ -527,7 +527,7 @@ class ReviewDialog(QDialog):
         side.addLayout(rot)
         side.addLayout(erow)
         side.addSpacing(10)
-        side.addWidget(button('제외 (저장에서 빼기)', self._exclude, '목록엔 두고 저장에서만 뺍니다. 다음 페이지로'))
+        side.addWidget(button('제외 (저장하지 않음)', self._exclude, '목록에는 두고 저장할 때만 제외합니다. 다음 페이지로'))
         side.addWidget(self.btn_rescan)
         side.addSpacing(10)
         side.addWidget(self.chk_raw)
@@ -560,7 +560,7 @@ class ReviewDialog(QDialog):
         w = self.win
         if pid not in w.pages:            # 그사이 목록에서 빠진 페이지
             self.head.setText(f'{self.i + 1} / {len(self.pids)}')
-            self.reason.setText('목록에서 빠진 페이지입니다')
+            self.reason.setText('목록에서 제거된 페이지입니다')
             self.out_img.clear()
             self.raw_img.clear()
             return
@@ -573,7 +573,7 @@ class ReviewDialog(QDialog):
         target = w._target()
         reasons = P.warn_reasons(p, w.opt, target)
         if P.is_excluded(p, w.opt):
-            self.reason.setText('✓ 제외됨 (저장에서 빠짐)')
+            self.reason.setText('✓ 제외됨 (저장하지 않음)')
         else:
             self.reason.setText('⚠ ' + ' / '.join(reasons) if reasons else '✓ 해결됨')
         sc = 0.3
@@ -673,13 +673,13 @@ class DupDialog(QDialog):
         self.grid = QHBoxLayout()
         self.cells_box = QWidget()
         self.cells_box.setLayout(self.grid)
-        hint = QLabel('남길 페이지를 클릭하세요 (더블클릭: 바로 남기고 다음).  ← → 로 고르고 Enter 로 남기기')
+        hint = QLabel('남길 페이지를 클릭하세요 (더블클릭: 바로 남기고 다음).  ← → 로 선택하고 Enter 로 남기기')
         hint.setStyleSheet('color: gray;')
         self.btn_keep = QPushButton('이것만 남기기 →')
         self.btn_keep.setDefault(True)
         self.btn_skip = QPushButton('건너뛰기 (모두 둠)')
         self.btn_prev = QPushButton('← 이전')
-        self.btn_done = QPushButton('끝내기')
+        self.btn_done = QPushButton('닫기')
         self.btn_keep.clicked.connect(self._keep)
         self.btn_skip.clicked.connect(self._skip)
         self.btn_prev.clicked.connect(self._prev)
@@ -695,7 +695,7 @@ class DupDialog(QDialog):
         lay.addWidget(self.cells_box, 1)
         lay.addWidget(hint)
         lay.addLayout(row)
-        self.setWindowTitle('중복 쪽 정리')
+        self.setWindowTitle('중복 페이지 정리')
         fit_to_screen(self, 1300, 900)
         self._show()
 
@@ -706,7 +706,7 @@ class DupDialog(QDialog):
                 w.deleteLater()
         pno, cands = self.groups[self.i]
         cands = cands[:4]
-        self.title.setText(f'p.{pno} — 같은 쪽이 {len(cands)}장 있습니다   ({self.i + 1} / {len(self.groups)})')
+        self.title.setText(f'p.{pno} — 같은 페이지가 {len(cands)}개 있습니다   ({self.i + 1} / {len(self.groups)})')
         cols = 2 if len(cands) > 2 else len(cands)
         # 3~4장은 2×2: 세로 두 줄을 가로 칸 안에 넣는다
         columns = [QVBoxLayout() for _ in range(cols)]
@@ -785,7 +785,7 @@ class UpdateDialog(QDialog):
         self.title.setStyleSheet('font-size: 17px; font-weight: bold;')
         self.body = QLabel()
         self.body.setWordWrap(True)
-        self.hint = QLabel('[지금 업데이트]를 누르면 프로그램을 닫고 새 버전으로 바꾼 뒤 다시 켭니다. '
+        self.hint = QLabel('[지금 업데이트]를 누르면 프로그램을 닫고 새 버전으로 바꾼 뒤 다시 시작합니다. '
                            '확인 창이 뜨면 [예]를 눌러 주세요. 작업 내용은 저장해 둡니다.')
         self.hint.setWordWrap(True)
         self.hint.setStyleSheet('color: gray;')
@@ -798,15 +798,15 @@ class UpdateDialog(QDialog):
         self.prog = _QPB()
         self.prog.setRange(0, 1000)
         self.prog_text = QLabel()
-        self.chk_popup = QCheckBox('켤 때 업데이트 알림 띄우지 않기')
+        self.chk_popup = QCheckBox('시작할 때 업데이트 알림 띄우지 않기')
         self.chk_auto = QCheckBox('자동으로 업데이트하기')
         self.chk_nocheck = QCheckBox('업데이트 확인하지 않기 (인터넷에 접속하지 않음)')
         self.note_popup, self.note_auto, self.note_nocheck = QLabel(), QLabel(), QLabel()
         for n in (self.note_popup, self.note_auto, self.note_nocheck):
             n.setStyleSheet('color: gray; margin-left: 24px;')
             n.setWordWrap(True)
-        self.note_auto.setText('새 버전이 있으면 묻지 않고 켤 때 바로 업데이트합니다')
-        self.note_nocheck.setText('켤 때 확인하지 않습니다. 아래 [업데이트] 버튼을 누를 때만 확인합니다')
+        self.note_auto.setText('새 버전이 있으면 묻지 않고 시작할 때 바로 업데이트합니다')
+        self.note_nocheck.setText('시작할 때 확인하지 않습니다. 아래 [업데이트] 버튼을 누를 때만 확인합니다')
         self.chk_popup.setChecked(win._setting('noPopup'))
         self.chk_auto.setChecked(win._setting('auto'))
         self.chk_nocheck.setChecked(win._setting('noCheck'))
@@ -817,7 +817,7 @@ class UpdateDialog(QDialog):
         self.btn_now.setDefault(True)
         self.btn_later = QPushButton('다음에')
         self.btn_recheck = QPushButton('다시 확인')
-        self.btn_stop = QPushButton('그만 받기')
+        self.btn_stop = QPushButton('다운로드 취소')
         self.btn_now.clicked.connect(self.install)
         self.btn_later.clicked.connect(self.reject)
         self.btn_recheck.clicked.connect(lambda: (setattr(self, 'error', ''), win.check_update('dialog')))
@@ -860,7 +860,7 @@ class UpdateDialog(QDialog):
         elif w.update_kind == 'disabled':
             title, body = '업데이트를 확인할 수 없는 버전입니다', ''
         else:
-            title, body = '지금이 최신 버전입니다', U.build_label()
+            title, body = '현재 최신 버전입니다', U.build_label()
         self.title.setText(title)
         self.body.setText(body)
         self.body.setVisible(bool(body))
@@ -899,7 +899,7 @@ class UpdateDialog(QDialog):
             return
         self.downloading, self.cancel, self.error = True, False, ''
         self.prog.setValue(0)
-        self.prog_text.setText('새 버전을 받는 중…')
+        self.prog_text.setText('새 버전을 다운로드하는 중…')
         self.refresh()
         upd = w.upd
 
@@ -926,7 +926,7 @@ class UpdateDialog(QDialog):
     def _on_progress(self, f):
         if self.downloading:
             self.prog.setValue(int(f * 1000))
-            self.prog_text.setText(f'새 버전을 받는 중… {f * 100:.0f}%')
+            self.prog_text.setText(f'새 버전을 다운로드하는 중… {f * 100:.0f}%')
 
     def _on_downloaded(self, res):
         if not self.downloading:
@@ -943,7 +943,7 @@ class UpdateDialog(QDialog):
             self.error = reason
             self.refresh()
             return
-        self.prog_text.setText('프로그램을 닫고 새 버전으로 바꾼 뒤 다시 켭니다…')
+        self.prog_text.setText('프로그램을 닫고 새 버전으로 바꾼 뒤 다시 시작합니다…')
         self.btn_stop.setVisible(False)
         try:
             w.upd.start_install(res['app'], res['runtime'], res['manifest'])   # 받은 묶음과 같은 판정보(받는 중 다시 확인돼도)
@@ -971,7 +971,7 @@ class UpdateDialog(QDialog):
 
     def reject(self):
         if self.downloading:
-            return                            # 받는 중에는 [그만 받기]로
+            return                            # 받는 중에는 [다운로드 취소]로
         super().reject()
 
 
@@ -1089,14 +1089,14 @@ class MainWindow(QMainWindow):
         for text, tip, fn in (('↺', '왼쪽으로 90° 회전', lambda: self._rotate_sel(-90)),
                               ('↻', '오른쪽으로 90° 회전', lambda: self._rotate_sel(90)),
                               ('180°', '180° 회전', lambda: self._rotate_sel(180)),
-                              ('제외/포함', '목록엔 두고 저장에서만 빼기(다시 누르면 포함)', self._toggle_exclude_sel),
+                              ('제외/포함', '목록에는 두고 저장할 때만 제외(다시 누르면 포함)', self._toggle_exclude_sel),
                               ('모서리 조정', '종이 영역을 손으로 맞추기(더블클릭과 같음)', self._edit_corners),
-                              ('선택 페이지 재스캔', '고른 페이지를 다시 스캔한 것으로 바꾸기', self._rescan_selected),
+                              ('선택 페이지 재스캔', '선택한 페이지를 다시 스캔한 것으로 바꾸기', self._rescan_selected),
                               ('순서 뒤집기', '목록 전체 순서를 거꾸로', self._reverse_order),
-                              ('쪽 번호순 정렬', '읽은 쪽 번호 순서대로 목록 전체를 다시 놓기', lambda: self._sort_by_pno()),
-                              ('중복 쪽 정리', '같은 쪽 번호가 여러 장이면 비교해서 하나만 남기기',
+                              ('쪽 번호순 정렬', '읽은 쪽 번호 순서대로 목록 전체를 정렬', lambda: self._sort_by_pno()),
+                              ('중복 페이지 정리', '같은 쪽 번호가 여러 개이면 비교해서 하나만 남기기',
                                lambda: self._resolve_duplicates()),
-                              ('쪽 번호 입력', '번호가 없거나 못 읽은 페이지에 쪽 번호를 직접 넣기 (고른 페이지가 있으면 그것만)',
+                              ('쪽 번호 입력', '번호가 없거나 못 읽은 페이지에 쪽 번호를 직접 넣기 (선택한 페이지가 있으면 그것만)',
                                lambda: self._enter_pnos())):
             act = QAction(text, self, triggered=fn)
             act.setToolTip(tip)
@@ -1123,12 +1123,12 @@ class MainWindow(QMainWindow):
         self.preview = QLabel(
             '<div style="font-size:15px; line-height:150%">'
             '<b>사용 순서</b><br><br>'
-            '1. 오른쪽 [스캔]에서 스캐너를 고릅니다 (자동으로 찾아 둡니다)<br>'
+            '1. 오른쪽 [스캔]에서 스캐너를 선택합니다 (자동으로 찾아 둡니다)<br>'
             '2. 책 종이를 피더에 넣고 위의 [스캔 시작]을 누릅니다<br>'
             '&nbsp;&nbsp;&nbsp;&nbsp;이미 스캔한 이미지가 있으면 [파일 불러오기]<br>'
-            '3. 빨간 테두리가 붙은 쪽은 [문제 페이지 검토]로 확인합니다<br>'
+            '3. 빨간 테두리가 붙은 페이지는 [문제 페이지 검토]로 확인합니다<br>'
             '4. 오른쪽 아래 [저장하기]를 누르면 PDF 한 권이 만들어집니다<br><br>'
-            '<span style="color:gray">페이지를 고르면 여기에 결과가 보입니다</span></div>')
+            '<span style="color:gray">페이지를 선택하면 여기에 결과가 보입니다</span></div>')
         self.preview.setWordWrap(True)
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumWidth(300)
@@ -1144,7 +1144,7 @@ class MainWindow(QMainWindow):
         pvl.addWidget(self.preview_info)
         pvl.addWidget(self.chk_raw)
         self.btn_warn_ok = QPushButton('문제없음')
-        self.btn_warn_ok.setToolTip('이 페이지의 확인 필요 표시를 끕니다(고른 페이지 모두)')
+        self.btn_warn_ok.setToolTip('이 페이지의 확인 필요 표시를 끕니다(선택한 페이지 모두)')
         self.btn_warn_ok.clicked.connect(self._warn_ok)
         self.btn_warn_ok.hide()
         wrow = QHBoxLayout()
@@ -1154,7 +1154,7 @@ class MainWindow(QMainWindow):
         erow = QHBoxLayout()
         erow.addWidget(QLabel('이 페이지 가장자리 정리'))
         self.sp_page_edge = QDoubleSpinBox(suffix=' mm', maximum=8, singleStep=0.5, decimals=1)
-        self.sp_page_edge.setToolTip('고른 페이지들에만 적용됩니다')
+        self.sp_page_edge.setToolTip('선택한 페이지들에만 적용됩니다')
         self.lb_edge_src = QLabel('')
         self.lb_edge_src.setStyleSheet('color: gray;')
         btn_edge_def = QPushButton('기본값으로')
@@ -1256,7 +1256,7 @@ class MainWindow(QMainWindow):
         self.cb_dev = QComboBox()
         self.cb_dev.setMinimumContentsLength(14)
         self.cb_dev.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.cb_dev.setToolTip('네트워크: 공유기로 연결된 복합기(드라이버 불필요)\n드라이버: USB 등 Windows 드라이버로 연결된 스캐너')
+        self.cb_dev.setToolTip('네트워크: 공유기로 연결된 스캐너(드라이버 불필요)\n드라이버: USB 등 Windows 드라이버로 연결된 스캐너')
         self.btn_find = btn_find = QPushButton('찾는 중…')
         btn_find.setMinimumWidth(btn_find.sizeHint().width())   # 글자가 바뀌어도 칸이 흔들리지 않게
         btn_find.setText('찾기')
@@ -1273,7 +1273,7 @@ class MainWindow(QMainWindow):
         self.cb_source.addItem('평판 (유리판, 한 장씩)', 'Platen')
         f.addRow('스캔 방식', self.cb_source)
         self.chk_duplex = QCheckBox('양면')
-        self.chk_place = QCheckBox('새로 스캔한 빠진 쪽을 쪽 번호 자리에 자동으로 넣기')
+        self.chk_place = QCheckBox('새로 스캔한 빠진 페이지를 쪽 번호 위치에 자동으로 넣기')
         self.chk_place.setToolTip('쪽 번호를 읽어, 목록에서 비어 있는 번호면 앞뒤 번호 사이로 옮깁니다')
         f.addRow(self.chk_place)
         self.cb_dpi = QComboBox()
@@ -1287,9 +1287,9 @@ class MainWindow(QMainWindow):
         f.setVerticalSpacing(4)              # 작은 화면(1920×1080 125%)에서도 스크롤 없이 들어가게
         f.setContentsMargins(9, 4, 9, 5)
         self.chk_crop = QCheckBox('기울기 보정 + 종이 영역만 잘라내기')
-        self.chk_uniform = QCheckBox('모든 페이지 같은 크기로 (큰 쪽 기준)')
+        self.chk_uniform = QCheckBox('모든 페이지 같은 크기로 (큰 페이지 기준)')
         self.cb_mode = QComboBox()
-        self.cb_mode.addItem('제본 쪽에 종이 덧대기 (내용 크기 유지)', 'pad')
+        self.cb_mode.addItem('제본 방향에 여백 채우기 (내용 크기 유지)', 'pad')
         self.cb_mode.addItem('이미지 늘리기 (내용도 늘어남)', 'stretch')
         self.cb_spine = QComboBox()
         self.cb_spine.addItem('자동 (앞면은 왼쪽, 뒷면은 오른쪽)', 'auto')
@@ -1299,15 +1299,15 @@ class MainWindow(QMainWindow):
         f.addRow(self.chk_crop)
         f.addRow(self.chk_uniform)
         f.addRow('맞추는 방식', self.cb_mode)
-        f.addRow('제본 쪽', self.cb_spine)
+        f.addRow('제본 방향', self.cb_spine)
         self.sp_edge = QDoubleSpinBox(suffix=' mm', maximum=8, singleStep=0.5, decimals=1)
-        self.sp_edge.setToolTip('감지 오차로 남는 배경판 띠·그림자 선을 가리려고 가장자리를 바탕색으로 덮습니다')
+        self.sp_edge.setToolTip('감지 오차로 남는 배경 자국·그림자 선을 가리려고 가장자리를 배경색으로 덮습니다')
         self.cb_sharpen = QComboBox()
         for lv, text in ((0, '끔'), (1, '약하게'), (2, '보통'), (3, '강하게')):
             self.cb_sharpen.addItem(text, lv)
         f.addRow('가장자리 정리', pair(self.sp_edge, ' 선명도', self.cb_sharpen))
         self.sp_edge.setToolTip('가장자리 정리 기본값(페이지별로는 미리보기 아래에서)\n'
-                                '감지 오차로 남는 배경판 띠·그림자 선을 바탕색으로 덮습니다')
+                                '감지 오차로 남는 배경 자국·그림자 선을 배경색으로 덮습니다')
         f.addRow('여백 추가', self.sp_margin)
         lay.addWidget(g)
 
@@ -1315,14 +1315,14 @@ class MainWindow(QMainWindow):
         f = QFormLayout(g)
         f.setVerticalSpacing(4)              # 작은 화면(1920×1080 125%)에서도 스크롤 없이 들어가게
         f.setContentsMargins(9, 4, 9, 5)
-        self.chk_auto_ori = QCheckBox('자동 판별 (앞면·뒷면별 다수결)')
+        self.chk_auto_ori = QCheckBox('자동 감지 (앞면·뒷면별 다수결)')
         self.chk_auto_ori.setEnabled(orient.available())
         f.addRow(self.chk_auto_ori)
         self.cb_rot_front, self.cb_rot_back = QComboBox(), QComboBox()
         for cb in (self.cb_rot_front, self.cb_rot_back):
             for deg, text in ROT_CHOICES:
                 cb.addItem(text, deg)
-            cb.setToolTip('자동 판별을 끄면 이 값을 씁니다(양면 스캔은 앞뒷면 방향이 반대)')
+            cb.setToolTip('자동 감지를 끄면 이 값을 씁니다(양면 스캔은 앞뒷면 방향이 반대)')
         f.addRow(pair('앞면', self.cb_rot_front, ' 뒷면', self.cb_rot_back))
         lay.addWidget(g)
 
@@ -1356,7 +1356,7 @@ class MainWindow(QMainWindow):
         self.cb_pdfq = QComboBox()
         for text, key in (('기본', 'q95'), ('최고', 'q100'), ('보통', 'q85'), ('작게', 'q75'), ('무손실', 'png')):
             self.cb_pdfq.addItem(text, key)
-        self.cb_pdfq.setToolTip('PDF 용량·화질 (300dpi 컬러 210쪽 책 예시)\n기본: JPEG 품질 95 (약 120MB)\n'
+        self.cb_pdfq.setToolTip('PDF 용량·화질 (300dpi 컬러 210페이지 책 예시)\n기본: JPEG 품질 95 (약 120MB)\n'
                                 '최고: 100 (약 250MB)\n보통: 85 (약 70MB)\n작게: 75 (약 50MB)\n무손실: PNG (훨씬 큼)')
         self.cb_pdfq.setSizeAdjustPolicy(QComboBox.AdjustToContents)
         f.addRow(pair(self.chk_pdf, self.cb_pdfq, ' ', self.chk_png))
@@ -1378,7 +1378,7 @@ class MainWindow(QMainWindow):
         self.ed_name.editingFinished.connect(self._ui_to_opt)
         self.cb_dev.activated.connect(self._on_dev_chosen)
         self.cb_dev.currentIndexChanged.connect(lambda *_: self.cb_dev.setToolTip(
-            self.cb_dev.currentText() + '\n\n네트워크: 공유기로 연결된 복합기(드라이버 불필요)\n'
+            self.cb_dev.currentText() + '\n\n네트워크: 공유기로 연결된 스캐너(드라이버 불필요)\n'
                                         '드라이버: USB 등 Windows 드라이버로 연결된 스캐너'))
 
         sc = QScrollArea()
@@ -1413,7 +1413,7 @@ class MainWindow(QMainWindow):
         self.chk_png.setChecked(o['save_png'])
         # 예전 값('jpeg' = 품질 95)은 목록에 없으니 첫 항목(기본, 95)으로
         self.cb_pdfq.setCurrentIndex(max(self.cb_pdfq.findData(o['pdf_quality']), 0))
-        self.lb_out.setText(f'저장 폴더: {self.out_dir or "(아직 안 정함)"}')
+        self.lb_out.setText(f'저장 폴더: {self.out_dir or "(지정되지 않음)"}')
 
     def _ui_to_opt(self, *_):
         old = dict(self.opt)
@@ -1439,7 +1439,7 @@ class MainWindow(QMainWindow):
     def _ensure_out_dir(self):
         if self.out_dir and os.path.isdir(self.out_dir):
             return True
-        QMessageBox.information(self, '저장 폴더', '먼저 결과를 저장할 폴더를 정해 주세요.\n스캔 원본도 그 안의 "_스캔작업" 폴더에 보관됩니다.')
+        QMessageBox.information(self, '저장 폴더', '먼저 결과를 저장할 폴더를 지정해 주세요.\n스캔 원본도 그 안의 "_스캔작업" 폴더에 보관됩니다.')
         return self._choose_out_dir()
 
     def _choose_out_dir(self):
@@ -1472,7 +1472,7 @@ class MainWindow(QMainWindow):
         if self.out_dir and os.path.isdir(self.out_dir):
             os.startfile(self.out_dir)
         else:
-            QMessageBox.information(self, '저장 폴더', '아직 저장 폴더를 정하지 않았습니다.')
+            QMessageBox.information(self, '저장 폴더', '아직 저장 폴더를 지정하지 않았습니다.')
 
     def _raw_path(self, p):
         return os.path.join(self._work_dir(), 'raw', p['raw'])
@@ -1790,7 +1790,7 @@ class MainWindow(QMainWindow):
         p = self.pages[pid]
         w, h = P.quad_size(P.effective_quad(p, self.opt, self._target()))
         mm = 25.4 / p['dpi']
-        self.preview_info.setText(f'종이 {w * mm:.1f} × {h * mm:.1f} mm   감지 신뢰도 {p["conf"]:.2f}   '
+        self.preview_info.setText(f'종이 {w * mm:.1f} × {h * mm:.1f} mm   인식 정확도 {p["conf"]:.2f}   '
                                   f'내용 {p["ink"] * 100:.2f}%   {"앞면" if p["side"] == "front" else "뒷면" if p["side"] == "back" else ""}')
         reasons = P.warn_reasons(p, self.opt, self._target())
         self._show_page_edge(p)
@@ -1928,7 +1928,7 @@ class MainWindow(QMainWindow):
             self.list.setCurrentRow(min(row, self.list.count() - 1))
         self._pages_changed([])
         self._schedule_save()
-        self._update_status(f'{len(sel)}장을 목록에서 뺐습니다 (Ctrl+Z 로 되돌리기)')
+        self._update_status(f'{len(sel)}페이지를 목록에서 제거했습니다 (Ctrl+Z 로 되돌리기)')
 
     def _apply_order(self, order):
         """목록을 order(페이지 id 순서)로 다시 배치."""
@@ -2005,13 +2005,13 @@ class MainWindow(QMainWindow):
         self.pending_place = []
         moved, dup, _ = self._place_pages(pending, gaps_only=True)
         if moved:
-            QMessageBox.information(self, '쪽 번호로 자리 찾기',
-                                    '새로 스캔한 쪽을 제자리에 넣었습니다: ' + ', '.join(f'p.{v}' for v in moved)
+            QMessageBox.information(self, '쪽 번호 위치로 이동',
+                                    '새로 스캔한 페이지를 제자리에 넣었습니다: ' + ', '.join(f'p.{v}' for v in moved)
                                     + '\n\n(Ctrl+Z 로 되돌릴 수 있습니다)')
         if dup:
             shown = ', '.join(f'p.{v}' for v in dup[:8]) + (' …' if len(dup) > 8 else '')
-            if QMessageBox.question(self, '중복 쪽', f'새로 스캔한 쪽 중 {len(dup)}쪽은 이미 있는 번호입니다.\n{shown}\n\n'
-                                    "나란히 비교해서 하나만 남길까요?\n(나중에 툴바의 '중복 쪽 정리'로도 할 수 있습니다)"
+            if QMessageBox.question(self, '중복 페이지', f'새로 스캔한 페이지 중 {len(dup)}페이지는 이미 있는 번호입니다.\n{shown}\n\n'
+                                    "나란히 비교해서 하나만 남길까요?\n(나중에 툴바의 '중복 페이지 정리'로도 할 수 있습니다)"
                                     ) == QMessageBox.Yes:
                 self._resolve_duplicates(set(dup))
 
@@ -2030,7 +2030,7 @@ class MainWindow(QMainWindow):
     def _ask_sort(self):
         try:
             if QMessageBox.question(self, '쪽 번호순 정렬', '책을 뒤쪽부터 거꾸로 스캔한 것 같습니다.\n'
-                                    '쪽 번호 순서대로 다시 놓을까요?\n\n(Ctrl+Z 로 되돌릴 수 있습니다)') == QMessageBox.Yes:
+                                    '쪽 번호 순서대로 정렬할까요?\n\n(Ctrl+Z 로 되돌릴 수 있습니다)') == QMessageBox.Yes:
                 self._sort_by_pno(quiet=True)
         finally:
             self._sort_asking = False
@@ -2044,7 +2044,7 @@ class MainWindow(QMainWindow):
         new = [order[i] for i in pagenum.sort_order(pages)]
         if new == order:
             if not quiet:
-                QMessageBox.information(self, '쪽 번호순 정렬', '이미 쪽 번호 순서대로 놓여 있습니다.')
+                QMessageBox.information(self, '쪽 번호순 정렬', '이미 쪽 번호 순서대로 정렬되어 있습니다.')
             return
         self._checkpoint()
         self._apply_order(new)
@@ -2054,21 +2054,21 @@ class MainWindow(QMainWindow):
         """고른 페이지만 쪽 번호에 맞는 자리로 옮긴다. 나머지 페이지는 그대로."""
         sel = self._selected()
         if not sel:
-            QMessageBox.information(self, '선택 페이지 순서 교정', '옮길 페이지를 먼저 고르세요(여러 장 가능).')
+            QMessageBox.information(self, '쪽 번호 위치로 이동', '옮길 페이지를 먼저 선택하세요(여러 개 가능).')
             return
         moved, dup, unread = self._place_pages(sel, gaps_only=False)
         lines = []
         if moved:
-            lines.append('쪽 번호 자리로 옮겼습니다: ' + ', '.join(f'p.{v}' for v in moved))
+            lines.append('쪽 번호 위치로 옮겼습니다: ' + ', '.join(f'p.{v}' for v in moved))
         if dup:
-            lines.append('다른 페이지에 이미 같은 번호가 있어 그대로 둔 쪽: ' + ', '.join(f'p.{v}' for v in dup))
+            lines.append('다른 페이지에 이미 같은 번호가 있어 그대로 둔 페이지: ' + ', '.join(f'p.{v}' for v in dup))
         if self.place_already:
-            lines.append('이미 제자리에 있는 쪽: ' + ', '.join(f'p.{v}' for v in self.place_already))
+            lines.append('이미 제자리에 있는 페이지: ' + ', '.join(f'p.{v}' for v in self.place_already))
         if unread:
-            lines.append(f'쪽 번호를 읽지 못해 그대로 둔 페이지: {unread}장')
+            lines.append(f'쪽 번호를 읽지 못해 그대로 둔 페이지: {unread}개')
         if not lines:
             lines.append('옮길 페이지가 없습니다(쪽 번호를 읽은 다른 페이지가 없음).')
-        QMessageBox.information(self, '선택 페이지 순서 교정',
+        QMessageBox.information(self, '쪽 번호 위치로 이동',
                                 '\n'.join(lines) + ('\n\n(Ctrl+Z 로 되돌릴 수 있습니다)' if moved else ''))
 
     # ---------- 중복 쪽 정리: 같은 쪽 번호가 여러 장이면 나란히 보고 하나만 남긴다 ----------
@@ -2092,7 +2092,7 @@ class MainWindow(QMainWindow):
             only = None
         groups = self._dup_groups(only)
         if not groups:
-            QMessageBox.information(self, '중복 쪽 정리', '같은 쪽 번호가 여러 장인 곳이 없습니다.')
+            QMessageBox.information(self, '중복 페이지 정리', '같은 쪽 번호가 여러 개인 곳이 없습니다.')
             return
         target = self._target()
         sc = 0.3
@@ -2113,7 +2113,7 @@ class MainWindow(QMainWindow):
         def desc(pid, body):
             t = stamp(pid)
             when = f'{t[9:11]}:{t[11:13]}:{t[13:15]} 스캔' if len(t) >= 15 else ''
-            where = '본문 자리' if pid == body else '추가로 스캔한 것'
+            where = '기존 페이지' if pid == body else '추가 스캔'
             reasons = P.warn_reasons(self.pages[pid], self.opt, target)
             return f'{where} · {when}' + (f'\n⚠ {" / ".join(reasons)}' if reasons else '')
 
@@ -2140,7 +2140,7 @@ class MainWindow(QMainWindow):
             removed |= {pid for pid in members[v] if pid != keep}
         order = [pid for pid in order if pid not in removed]
         self._apply_order_removing(order, removed)
-        self._update_status(f'중복 {len(dlg.choices)}쪽 정리: {len(removed)}장을 목록에서 뺐습니다 (Ctrl+Z 로 되돌리기)')
+        self._update_status(f'중복 {len(dlg.choices)}건 정리: {len(removed)}페이지를 목록에서 제거했습니다 (Ctrl+Z 로 되돌리기)')
 
     def _apply_order_removing(self, order, removed):
         for pid in removed:
@@ -2183,7 +2183,7 @@ class MainWindow(QMainWindow):
             it = self._item(pid)
             it.setSelected(False)
             it.setFlags(it.flags() & ~Qt.ItemIsEnabled)
-        self._update_status(f'{len(sel)}장 잘라냄 — 넣을 자리(페이지 사이)를 클릭하고 Ctrl+V (취소: Esc)')
+        self._update_status(f'{len(sel)}페이지 잘라냄 — 넣을 자리(페이지 사이)를 클릭하고 Ctrl+V (취소: Esc)')
 
     def _copy(self):
         sel = self._sel_in_order()
@@ -2191,7 +2191,7 @@ class MainWindow(QMainWindow):
             return
         self._clear_cut()
         self.clip = dict(mode='copy', pids=sel)
-        self._update_status(f'{len(sel)}장 복사함 — 넣을 자리(페이지 사이)를 클릭하고 Ctrl+V')
+        self._update_status(f'{len(sel)}페이지 복사함 — 넣을 자리(페이지 사이)를 클릭하고 Ctrl+V')
 
     def _paste_row(self):
         """페이지 사이를 클릭해 둔 자리 → 아니면 선택한 페이지 바로 뒤 → 아니면 맨 끝."""
@@ -2205,7 +2205,7 @@ class MainWindow(QMainWindow):
         if row is None:
             return
         where = '맨 앞' if row == 0 else '맨 끝' if row >= self.list.count() else f'{row}번째와 {row + 1}번째 사이'
-        what = f'{len(self.clip["pids"])}장을 ' if self.clip else ''
+        what = f'{len(self.clip["pids"])}페이지를 ' if self.clip else ''
         self._update_status(f'붙여넣을 자리: {where} — {what}Ctrl+V 로 여기에 넣기')
 
     def _clone_pages(self, pids, row):
@@ -2291,7 +2291,7 @@ class MainWindow(QMainWindow):
         """목록에서 쓰는 단축키. 목록에 포커스가 있을 때만 동작(오른쪽 칸 입력란의 Ctrl+C 등과 안 겹치게)."""
         defs = [('Ctrl+X', '잘라내기', self._cut), ('Ctrl+C', '복사', self._copy),
                 ('Ctrl+V', '붙여넣기', self._paste), ('Ctrl+D', '복제', self._duplicate),
-                ('Delete', '목록에서 빼기', self._remove_sel),
+                ('Delete', '목록에서 제거', self._remove_sel),
                 ('Ctrl+Z', '실행 취소', self._undo), ('Ctrl+Y', '다시 실행', self._redo_edit),
                 ('Escape', '잘라내기 취소', self._clear_cut)]
         self.edit_actions = {}
@@ -2321,14 +2321,14 @@ class MainWindow(QMainWindow):
         m.addAction('↺ 왼쪽 회전', lambda: self._rotate_sel(-90))
         m.addAction('↻ 오른쪽 회전', lambda: self._rotate_sel(90))
         m.addAction('180°', lambda: self._rotate_sel(180))
-        m.addAction('선택 페이지 순서 교정 (쪽 번호 자리로)', self._fix_selected_order)
+        m.addAction('선택 페이지를 쪽 번호 위치로 이동', self._fix_selected_order)
         m.addAction('쪽 번호 입력', lambda: self._enter_pnos())
         m.addAction('문제 페이지 검토', lambda: self._review_problems())
-        m.addAction('중복 쪽 정리', lambda: self._resolve_duplicates())
+        m.addAction('중복 페이지 정리', lambda: self._resolve_duplicates())
         m.addAction('순서 뒤집기 (전체)', self._reverse_order)
         m.addSeparator()
         m.addAction('제외/포함', self._toggle_exclude_sel)
-        m.addAction('빈 페이지 자동 판정으로 되돌리기', self._auto_exclude_sel)
+        m.addAction('빈 페이지 자동 감지로 되돌리기', self._auto_exclude_sel)
         m.addAction('모서리 조정', self._edit_corners)
         m.addAction('선택 페이지 재스캔', self._rescan_selected)
         m.addAction('재스캔 되돌리기', self._undo_rescan)
@@ -2382,7 +2382,7 @@ class MainWindow(QMainWindow):
         self.cb_dev.setCurrentIndex(idx if idx >= 0 else 0)
         for i in range(self.cb_dev.count()):      # 이름이 길어 … 로 줄어 보일 때를 위해 전체 이름을 풍선 도움말로
             self.cb_dev.setItemData(i, self.cb_dev.itemText(i), Qt.ToolTipRole)
-        self.cb_dev.setToolTip(self.cb_dev.currentText() + '\n\n네트워크: 공유기로 연결된 복합기(드라이버 불필요)\n'
+        self.cb_dev.setToolTip(self.cb_dev.currentText() + '\n\n네트워크: 공유기로 연결된 스캐너(드라이버 불필요)\n'
                                '드라이버: USB 등 Windows 드라이버로 연결된 스캐너')
         self.cb_dev.blockSignals(False)
 
@@ -2390,8 +2390,8 @@ class MainWindow(QMainWindow):
         dev = self.cb_dev.currentData()
         if dev == '__manual__':
             text, ok = QInputDialog.getText(
-                self, '스캐너 주소', '복합기의 네트워크 주소(IP)를 입력하세요.\n'
-                                  '복합기 화면의 [네트워크 설정]이나 설정 보고서에서 볼 수 있습니다.\n예: 192.168.0.10',
+                self, '스캐너 주소', '스캐너의 네트워크 주소(IP)를 입력하세요.\n'
+                                  '스캐너 화면의 [네트워크 설정]이나 설정 보고서에서 볼 수 있습니다.\n예: 192.168.0.10',
                 text=self.opt.get('escl_url', '') if self.opt.get('escl_url', '').startswith('http') else '')
             text = text.strip()
             if ok and text:
@@ -2468,20 +2468,20 @@ class MainWindow(QMainWindow):
         if not res['interactive']:
             return
         self.btn_find.setEnabled(True)
-        self.btn_find.setText('찾았음' if self.devices else '찾기')
+        self.btn_find.setText('검색 완료' if self.devices else '찾기')
         if self.devices:
             QTimer.singleShot(2500, lambda: self.btn_find.isEnabled() and self.btn_find.setText('찾기'))
             self.status.setText(f'스캐너를 찾았습니다: {self.devices[0]["name"]}' if len(self.devices) == 1 else
-                                f'스캐너 {len(self.devices)}대를 찾았습니다. 목록에서 고르세요.')
+                                f'스캐너 {len(self.devices)}대를 찾았습니다. 목록에서 선택하세요.')
         else:
             self._update_status()
             QMessageBox.information(
                 self, '스캐너 찾기',
                 '스캐너를 찾지 못했습니다.\n\n'
-                '· 공유기(와이파이)로 연결한 복합기: 켜져 있고 이 PC와 같은 공유기에 연결돼 있는지 확인하세요. '
-                '절전 중이면 복합기 화면을 한 번 눌러 깨운 뒤 [찾기]를 다시 누르세요.\n'
-                '· USB로 연결한 복합기: 제조사 홈페이지의 스캐너 드라이버를 설치해야 보입니다.\n'
-                '· 주소(IP)를 알면 목록의 "네트워크 주소 직접 입력…"을 고르세요.\n\n'
+                '· 공유기(와이파이)로 연결한 스캐너: 켜져 있고 이 PC와 같은 공유기에 연결돼 있는지 확인하세요. '
+                '절전 중이면 스캐너 화면을 한 번 눌러 깨운 뒤 [찾기]를 다시 누르세요.\n'
+                '· USB로 연결한 스캐너: 제조사 홈페이지의 스캐너 드라이버를 설치해야 보입니다.\n'
+                '· 주소(IP)를 알면 목록의 "네트워크 주소 직접 입력…"을 선택하세요.\n\n'
                 '다른 프로그램으로 스캔해 둔 이미지는 [파일 불러오기]로 정리할 수 있습니다.')
 
     def _ask_caps(self):
@@ -2531,7 +2531,7 @@ class MainWindow(QMainWindow):
     def _scan_with(self, dev, on_page, duplex, dpi, source, notice):
         """고른 스캐너 종류에 맞게 스캔. 받은 장수."""
         if not dev:
-            raise scanner.ScanError('스캐너를 고르지 않았습니다. 오른쪽 [스캔]의 [찾기]를 눌러 스캐너를 고르세요.')
+            raise scanner.ScanError('스캐너를 선택하지 않았습니다. 오른쪽 [스캔]의 [찾기]를 눌러 스캐너를 선택하세요.')
         if dev.startswith('win:'):
             return win_scan.scan(dev[4:], on_page, duplex=duplex, dpi=dpi, should_stop=lambda: self.stop_scan,
                                  source=source, notice=notice)
@@ -2619,20 +2619,20 @@ class MainWindow(QMainWindow):
             return
         sel = self._selected()
         if not sel:
-            QMessageBox.information(self, '재스캔', '다시 스캔할 페이지를 먼저 고르세요(여러 장 가능).')
+            QMessageBox.information(self, '재스캔', '다시 스캔할 페이지를 먼저 선택하세요(여러 개 가능).')
             return
         info = {pid: self._batch_of(self.pages[pid]) for pid in sel}
         batches = {v[0] for v in info.values() if v}
         if None in info.values() or len(batches) != 1:
-            QMessageBox.information(self, '재스캔', '한 번에 스캔한 묶음 안의 페이지만 함께 고를 수 있습니다.\n'
-                                                   '(묶음이 다르면 묶음별로 나눠서 해 주세요)')
+            QMessageBox.information(self, '재스캔', '한 번에 스캔한 페이지끼리만 함께 선택할 수 있습니다.\n'
+                                                   '(따로 스캔한 페이지는 나눠서 해 주세요)')
             return
         old_len = next(iter(info.values()))[2]
         sheets = f'종이 {(old_len + 1) // 2}장, ' if self.opt['duplex'] else ''
         if QMessageBox.question(
                 self, '재스캔',
-                f'고른 {len(sel)}쪽이 들어 있는 종이를 피더에 넣고 [예]를 누르세요.\n'
-                f'처음 묶음 전체({sheets}{old_len}면)를 다시 넣어도 되고, 그 종이를 포함한 일부만 넣어도 됩니다.\n\n'
+                f'선택한 {len(sel)}페이지가 들어 있는 종이를 피더에 넣고 [예]를 누르세요.\n'
+                f'처음에 스캔한 종이 전체({sheets}{old_len}면)를 다시 넣어도 되고, 그 종이를 포함한 일부만 넣어도 됩니다.\n\n'
                 f'다시 스캔한 것 중 내용이 확실히 같은 면만 바꿉니다. 애매하면 바꾸지 않고 알려 드립니다.\n'
                 f"(바뀐 페이지는 오른쪽 클릭 → '재스캔 되돌리기'로 원래대로 돌릴 수 있습니다)") != QMessageBox.Yes:
             return
@@ -2699,7 +2699,7 @@ class MainWindow(QMainWindow):
             if k is not None:
                 mapping[pid] = paths[cands[k]]
             else:
-                notes.append(f'· 처음 묶음의 {idx + 1}번째 면: 같은 종이를 확실히 찾지 못해 그대로 둠 '
+                notes.append(f'· 처음 스캔의 {idx + 1}번째 면: 같은 종이를 확실히 찾지 못해 그대로 둠 '
                              f'(가장 비슷한 면도 내용이 {diff * 100:.0f}% 다름)')
         return dict(mapping=mapping, paths=paths, notes=notes)
 
@@ -2729,7 +2729,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, '재스캔', res['error'] + ('\n\n바꾼 페이지가 없습니다.' if not mapping else ''))
         else:
             QMessageBox.information(self, '재스캔', '\n'.join(
-                [f'{len(mapping)}쪽을 새로 스캔한 것으로 바꿨습니다.'] +
+                [f'{len(mapping)}페이지를 새로 스캔한 것으로 바꿨습니다.'] +
                 (['', '바꾸지 않은 페이지:'] + res['notes'] +
                  ['', '그 종이가 들어 있었는지 확인하고 다시 재스캔해 주세요.'] if res['notes'] else [])))
         self._update_status()
@@ -2747,7 +2747,7 @@ class MainWindow(QMainWindow):
         self._refresh_all()
         marked = [pid for pid in dlg.rescan if pid in self.pages]
         if marked and QMessageBox.question(
-                self, '재스캔', f'재스캔할 페이지로 표시한 {len(marked)}장을 지금 재스캔할까요?\n'
+                self, '재스캔', f'재스캔할 페이지로 표시한 {len(marked)}개를 지금 재스캔할까요?\n'
                                '(그 종이들을 피더에 넣은 뒤 [예])') == QMessageBox.Yes:
             self._select_only(marked)
             self._rescan_selected()
@@ -2763,7 +2763,7 @@ class MainWindow(QMainWindow):
              and not P.is_excluded(self.pages[pid], self.opt)]
         if not pids:
             QMessageBox.information(self, '쪽 번호 입력', '번호를 못 읽은 페이지가 없습니다.\n'
-                                                     '(번호를 고치려면 그 페이지를 고르고 다시 누르세요)')
+                                                     '(번호를 고치려면 그 페이지를 선택하고 다시 누르세요)')
             return
         target = self._target()
         self._checkpoint()  # 입력 전체를 Ctrl+Z 한 번으로 되돌릴 수 있게
@@ -2814,7 +2814,7 @@ class MainWindow(QMainWindow):
                 self._reanalyze(pid)
                 done += 1
         if not done:
-            QMessageBox.information(self, '재스캔 되돌리기', '고른 페이지 중 재스캔으로 바뀐 페이지가 없습니다.')
+            QMessageBox.information(self, '재스캔 되돌리기', '선택한 페이지 중 재스캔으로 바뀐 페이지가 없습니다.')
         self._schedule_save()
 
     # ---------- 불러오기 ----------
@@ -2839,18 +2839,18 @@ class MainWindow(QMainWindow):
             return
         self._ui_to_opt()
         if not (self.opt['save_pdf'] or self.opt['save_png']):
-            QMessageBox.information(self, '저장하기', 'PDF 나 PNG 중 하나 이상을 골라 주세요.')
+            QMessageBox.information(self, '저장하기', 'PDF 나 PNG 중 하나 이상을 선택해 주세요.')
             return
         failed = [pid for pid in self._order() if not self.pages[pid].get('quad') and self.pages[pid].get('analysis_error')]
         pending = [pid for pid in self._order() if not self.pages[pid].get('quad') and pid not in failed]
         if pending:
-            QMessageBox.information(self, '저장하기', f'아직 분석 중인 페이지가 {len(pending)}장 있습니다. 잠시 후 다시 눌러 주세요.')
+            QMessageBox.information(self, '저장하기', f'아직 분석 중인 페이지가 {len(pending)}개 있습니다. 잠시 후 다시 눌러 주세요.')
             return
         if failed:
             box = QMessageBox(QMessageBox.Warning, '저장하기',
-                              f'분석하지 못한 페이지가 {len(failed)}장 있습니다(스캔 파일이 손상됐을 수 있습니다).\n'
-                              '이 페이지들을 빼고 저장할까요?', parent=self)
-            b_skip = box.addButton('빼고 저장', QMessageBox.AcceptRole)
+                              f'분석하지 못한 페이지가 {len(failed)}개 있습니다(스캔 파일이 손상됐을 수 있습니다).\n'
+                              '이 페이지들을 제외하고 저장할까요?', parent=self)
+            b_skip = box.addButton('제외하고 저장', QMessageBox.AcceptRole)
             b_retry = box.addButton('다시 분석', QMessageBox.ActionRole)
             box.addButton('취소', QMessageBox.RejectRole)
             box.exec()
@@ -2878,10 +2878,10 @@ class MainWindow(QMainWindow):
         merge = False
         if has_pdf or old_pngs:
             what = '\n'.join(([f'· {name}.pdf'] if has_pdf else []) +
-                             ([f'· {name}_png 폴더 ({len(old_pngs)}장)'] if old_pngs else []))
+                             ([f'· {name}_png 폴더 ({len(old_pngs)}개)'] if old_pngs else []))
             box = QMessageBox(QMessageBox.Question, '같은 이름이 있습니다',
                               f'같은 이름의 결과물이 이미 있습니다.\n{what}\n\n'
-                              f'기존 파일 뒤에 이번 {len(pages)}쪽을 이어 붙여 합칠까요?', parent=self)
+                              f'기존 파일 뒤에 이번 {len(pages)}페이지를 이어 붙여 합칠까요?', parent=self)
             b_merge = box.addButton('합치기', QMessageBox.YesRole)
             b_over = box.addButton('덮어쓰기', QMessageBox.DestructiveRole)
             box.addButton('취소', QMessageBox.RejectRole)
@@ -2960,7 +2960,7 @@ class MainWindow(QMainWindow):
                     self.bus.progress.emit(done, len(pages), f'저장 중… {done}/{len(pages)}')
             msg = []
             if opt['save_pdf']:
-                self.bus.progress.emit(len(pages), len(pages), 'PDF 묶는 중…')
+                self.bus.progress.emit(len(pages), len(pages), 'PDF 만드는 중…')
                 pdf_path = os.path.join(self.out_dir, f'{name}.pdf')
                 new_pdf = os.path.join(tmp_dir, 'new.pdf')
                 layout = img2pdf.get_fixed_dpi_layout_fun((opt['dpi'], opt['dpi']))  # 실제 책 크기로 기록
@@ -2974,7 +2974,7 @@ class MainWindow(QMainWindow):
                     w.append(new_pdf)
                     with open(out, 'wb') as fh:
                         w.write(fh)
-                    msg.append(f'{pdf_path}\n  (기존 {old_n}쪽 + 이번 {len(pages)}쪽 = 총 {old_n + len(pages)}쪽)')
+                    msg.append(f'{pdf_path}\n  (기존 {old_n}페이지 + 이번 {len(pages)}페이지 = 총 {old_n + len(pages)}페이지)')
                 else:
                     os.replace(new_pdf, out)
                     msg.append(pdf_path)
@@ -2985,7 +2985,7 @@ class MainWindow(QMainWindow):
                 shutil.rmtree(tmp_dir, ignore_errors=True)
             if opt['save_png']:
                 msg.append(png_dir + (f'\n  ({png_start + 1}번부터 이어서 저장)' if png_start else ''))
-            self.bus.export_done.emit(f'{len(pages)}쪽 저장 완료' + (' (기존 파일에 합침)' if merge else '') +
+            self.bus.export_done.emit(f'{len(pages)}페이지 저장 완료' + (' (기존 파일에 합침)' if merge else '') +
                                       '\n' + '\n'.join(msg))
         except Exception as e:
             traceback.print_exc()
@@ -3020,23 +3020,23 @@ class MainWindow(QMainWindow):
         failed = sum(1 for p in ps if not p.get('quad') and p.get('analysis_error'))
         analyzing = sum(1 for p in ps if not p.get('quad') and not p.get('analysis_error'))
         parts = [prefix] if prefix else []
-        parts.append(f'전체 {len(ps)}장 · 저장될 쪽 {len(ps) - excluded} · 제외 {excluded}')
+        parts.append(f'전체 {len(ps)}페이지 · 저장 {len(ps) - excluded} · 제외 {excluded}')
         if failed:
-            parts.append(f'⚠ 분석 실패 {failed}장 ([저장하기]에서 다시 분석하거나 빼고 저장)')
+            parts.append(f'⚠ 분석 실패 {failed}페이지 ([저장하기]에서 다시 분석하거나 제외하고 저장)')
         if warn:
-            parts.append(f'⚠ 확인 필요 {warn}장')
+            parts.append(f'⚠ 확인 필요 {warn}페이지')
         if analyzing:
-            parts.append(f'분석 중 {analyzing}장')
+            parts.append(f'분석 중 {analyzing}페이지')
         else:
             missing, dup = pagenum.check([self.pages[pid] for pid in self._order() if pid in self.pages])
             if missing:
-                parts.append('빠진 쪽: ' + ', '.join(_missing_text(a, b, n) for a, b, n in missing[:4])
+                parts.append('빠진 페이지: ' + ', '.join(_missing_text(a, b, n) for a, b, n in missing[:4])
                              + (' …' if len(missing) > 4 else ''))
             if dup:
                 parts.append('쪽 번호 중복: ' + ', '.join(f'p.{v}' for v in dup[:6]) + (' …' if len(dup) > 6 else ''))
         if target:
             mm = 25.4 / self.opt['dpi']
-            parts.append(f'통일 크기 {target[0] * mm:.1f} × {target[1] * mm:.1f} mm')
+            parts.append(f'페이지 크기 {target[0] * mm:.1f} × {target[1] * mm:.1f} mm')
         self.status.setText('   |   '.join(parts))
 
     # ---------- 업데이트 ----------
@@ -3068,7 +3068,7 @@ class MainWindow(QMainWindow):
         if note:
             QTimer.singleShot(800, lambda: QMessageBox.information(
                 self, '업데이트', f'새 버전으로 업데이트했습니다. ({U.build_label()})') if note == 'updated' else
-                QMessageBox.warning(self, '업데이트', '업데이트하지 못했습니다. 다음에 켤 때 다시 확인합니다.'))
+                QMessageBox.warning(self, '업데이트', '업데이트하지 못했습니다. 다음에 시작할 때 다시 확인합니다.'))
         if self.upd.enabled and not self._setting('noCheck'):
             QTimer.singleShot(4000, lambda: self.check_update('startup'))
 
@@ -3245,7 +3245,7 @@ def main():
     selftest = os.environ.get('BOOKSCAN_SELFTEST')  # 빌드 확인용: '이미지폴더|결과폴더'
     if not selftest and getattr(sys, 'frozen', False) and U.Updater.for_this_app().install_lock_active():
         # 도우미가 지금 이 폴더를 덮어쓰는 중: 반쯤 바뀐 판을 켜지 않는다
-        QMessageBox.information(None, '책 스캔 도우미', '업데이트 중입니다. 잠시 뒤 다시 켜 주세요.')
+        QMessageBox.information(None, '책 스캔 도우미', '업데이트 중입니다. 잠시 뒤 다시 실행해 주세요.')
         return
     if selftest:
         QSettings('bookscan', 'bookscan-selftest').setValue('out_dir', selftest.split('|')[1])

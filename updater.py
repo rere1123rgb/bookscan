@@ -232,7 +232,7 @@ class Updater:
             h, got = hashlib.sha256(), 0
             with self._open(pkg.url, timeout=30) as r, open(part, 'wb') as out:
                 if r.status != 200:
-                    raise UpdateError(f'받기 실패({r.status})')
+                    raise UpdateError(f'다운로드 실패({r.status})')
                 while True:
                     if cancelled and cancelled():
                         raise Cancelled()
@@ -249,7 +249,7 @@ class Updater:
             if got != pkg.size:
                 raise UpdateError('파일 크기가 맞지 않습니다')
             if h.hexdigest() != pkg.sha256:
-                raise UpdateError('받은 파일이 손상되었습니다')
+                raise UpdateError('다운로드한 파일이 손상되었습니다')
             os.replace(part, dest)
             return dest
         except BaseException:
